@@ -38,7 +38,7 @@ export class GradesController {
   // ============================================
 
   @Post('assessment-types')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create assessment type' })
@@ -53,7 +53,7 @@ export class GradesController {
   }
 
   @Get('assessment-types')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get all assessment types' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -68,14 +68,14 @@ export class GradesController {
   }
 
   @Get('assessment-types/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get assessment type by ID' })
   async getAssessmentTypeById(@Param('id') id: string) {
     return this.gradesService.getAssessmentTypeById(id);
   }
 
   @Put('assessment-types/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD)
   @Permissions('marks.manage')
   @ApiOperation({ summary: 'Update assessment type' })
   async updateAssessmentType(
@@ -86,7 +86,7 @@ export class GradesController {
   }
 
   @Delete('assessment-types/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete assessment type' })
@@ -99,7 +99,7 @@ export class GradesController {
   // ============================================
 
   @Post('assessments')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create assessment' })
@@ -122,7 +122,7 @@ export class GradesController {
   }
 
   @Get('assessments')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get assessments with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -152,14 +152,14 @@ export class GradesController {
   }
 
   @Get('assessments/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get assessment by ID with grades' })
   async getAssessmentById(@Param('id') id: string) {
     return this.gradesService.getAssessmentById(id);
   }
 
   @Put('assessments/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @ApiOperation({ summary: 'Update assessment' })
   async updateAssessment(
@@ -170,7 +170,7 @@ export class GradesController {
   }
 
   @Put('assessments/:id/publish')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Publish assessment' })
@@ -179,7 +179,7 @@ export class GradesController {
   }
 
   @Put('assessments/:id/unpublish')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Unpublish assessment' })
@@ -188,7 +188,7 @@ export class GradesController {
   }
 
   @Delete('assessments/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete assessment' })
@@ -201,7 +201,7 @@ export class GradesController {
   // ============================================
 
   @Post('grades')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Record single grade' })
@@ -218,7 +218,7 @@ export class GradesController {
   }
 
   @Post('grades/bulk')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Bulk record grades for an assessment' })
@@ -237,7 +237,7 @@ export class GradesController {
   }
 
   @Get('grades')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get grades with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -264,7 +264,7 @@ export class GradesController {
   }
 
   @Get('grades/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get grade by ID' })
   async getGradeById(
     @Param('id') id: string,
@@ -276,7 +276,7 @@ export class GradesController {
   }
 
   @Put('grades/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @ApiOperation({ summary: 'Update grade' })
   async updateGrade(
@@ -287,7 +287,7 @@ export class GradesController {
   }
 
   @Put('grades/:id/publish')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Publish grade' })
@@ -296,7 +296,7 @@ export class GradesController {
   }
 
   @Put('grades/:id/unpublish')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Unpublish grade' })
@@ -305,7 +305,7 @@ export class GradesController {
   }
 
   @Delete('grades/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete grade' })
@@ -318,14 +318,14 @@ export class GradesController {
   // ============================================
 
   @Get('gradebook/:classSubjectId')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get gradebook grid for a class subject' })
   async getGradebook(@Param('classSubjectId') classSubjectId: string) {
     return this.gradesService.getGradebook(classSubjectId);
   }
 
   @Get('students/:studentId/subjects')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get subjects assigned to a student class' })
   async getSubjectsForStudent(
     @Param('studentId') studentId: string,
@@ -341,7 +341,7 @@ export class GradesController {
   // ============================================
 
   @Post('report-cards/generate')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Generate report card for a student' })
@@ -354,7 +354,7 @@ export class GradesController {
   }
 
   @Post('report-cards')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Save report card' })
@@ -368,7 +368,7 @@ export class GradesController {
   }
 
   @Get('report-cards')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get report cards with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -395,7 +395,7 @@ export class GradesController {
   }
 
   @Get('report-cards/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get report card by ID' })
   async getReportCardById(
     @Param('id') id: string,
@@ -407,7 +407,7 @@ export class GradesController {
   }
 
   @Put('report-cards/:id/publish')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @Permissions('results.approve')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Publish report card' })
@@ -420,14 +420,14 @@ export class GradesController {
   // ============================================
 
   @Get('analytics/class-subject/:classSubjectId')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get analytics for a class subject' })
   async getClassSubjectAnalytics(@Param('classSubjectId') classSubjectId: string) {
     return this.gradesService.getClassSubjectAnalytics(classSubjectId);
   }
 
   @Get('analytics/student/:studentId')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get analytics for a student' })
   @ApiQuery({ name: 'classSubjectId', required: false, type: String })
   async getStudentAnalytics(

@@ -228,4 +228,40 @@ describe('AuthService', () => {
       }),
     );
   });
+
+  it('logs in successfully and returns tokens with correct user role for dashboard redirect', async () => {
+    const user = {
+      id: 'user-1',
+      email: 'admin@example.test',
+      passwordHash: await bcrypt.hash('password', 12),
+      firstName: 'Admin',
+      lastName: 'User',
+      role: UserRole.SUPER_ADMIN,
+      status: UserStatus.ACTIVE,
+      lockedUntil: null,
+      avatar: null,
+    };
+    prisma.user.findUnique.mockResolvedValue(user);
+    prisma.user.update.mockResolvedValue(user);
+    prisma.loginAttempt.create.mockResolvedValue({});
+    (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+    jwtService.sign.mockReturnValue('access-token');
+    prisma.refreshToken.create.mockResolvedValue({});
+
+    const result = await service.validateUser('admin@example.test', 'password');
+    expect(result).toEqual(expect.objectContaining({ id: 'user-1', role: UserRole.SUPER_ADMIN }));
+
+    const tokens = await service.login(result);
+    expect(tokens).toEqual(
+      expect.objectContaining({
+        accessToken: 'access-token',
+        refreshToken: expect.any(String),
+        user: expect.objectContaining({
+          id: 'user-1',
+          email: 'admin@example.test',
+          role: UserRole.SUPER_ADMIN,
+        }),
+      }),
+    );
+  });
 });

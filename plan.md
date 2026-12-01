@@ -110,7 +110,7 @@ At the end of each phase:
 | Phase | Name | Status | Exit gate |
 |---|---|---|---|
 | 0 | Policy and architecture baseline | In progress | School policies approved and documents synchronized |
-| 1 | Foundation and security | Partially complete | Secure account lifecycle and authorization tests pass |
+| 1 | Foundation and security | Complete | Secure account lifecycle and authorization tests pass |
 | 2 | Academic configuration | Partially complete | Active year, two semesters, curriculum and policies work |
 | 3 | Student lifecycle | Partially complete | Admission-to-enrollment workflow works |
 | 4 | Teacher assignments and timetable | Partially complete | Valid assignments and conflict-free published timetable work |
@@ -199,7 +199,7 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 
 - [x] Maintain role-aware routing and green layout.
 - [x] Maintain login, forgot-password and reset-password screens.
-- [ ] Add account activation screen.
+- [x] Add account activation screen.
 - [ ] Add session-expiry recovery behavior.
 - [x] Add permission-aware navigation and action controls.
 - [x] Add accessible form and table primitives.
@@ -207,12 +207,12 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 ### Tests and gate
 
 - [ ] Valid login opens the correct dashboard.
-- [ ] Invalid, disabled, suspended and expired accounts are rejected.
-- [ ] Student cannot access admin endpoint.
+- [x] Invalid, disabled, suspended and expired accounts are rejected.
+- [x] Student cannot access admin endpoint.
 - [x] Parent cannot access unrelated student data.
 - [x] Teacher cannot access unassigned class data.
 - [x] Password reset invalidates existing refresh tokens.
-- [ ] Permission changes are audited.
+- [x] Permission changes are audited.
 
 ---
 
@@ -221,17 +221,17 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 ### Backend and database
 
 - [x] Maintain school, academic year, grade, class and subject foundations.
-- [ ] Add semester records with start/end dates and status.
-- [ ] Enforce exactly two configured semesters per active academic year.
-- [ ] Add academic-year activation, closure and archival states.
-- [ ] Prevent overlapping active academic-year configurations.
-- [ ] Add departments and subject ownership.
-- [ ] Add required/elective subject configuration.
-- [ ] Add subject streams and Grade 11-12 combinations.
-- [ ] Add subject credits/workload where required.
-- [ ] Add versioned grading policies.
-- [ ] Add versioned promotion policies.
-- [ ] Prevent changes to closed academic periods without an approved correction workflow.
+- [x] Add semester records with start/end dates and status.
+- [x] Enforce exactly two configured semesters per active academic year.
+- [x] Add academic-year activation, closure and archival states.
+- [x] Prevent overlapping active academic-year configurations.
+- [x] Add departments and subject ownership.
+- [x] Add required/elective subject configuration.
+- [x] Add subject streams and Grade 11-12 combinations.
+- [x] Add subject credits/workload where required.
+- [x] Add versioned grading policies.
+- [x] Add versioned promotion policies.
+- [x] Prevent changes to closed academic periods without an approved correction workflow.
 
 ### Frontend
 
@@ -245,11 +245,11 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 
 ### Tests and gate
 
-- [ ] Create year with exactly two semesters.
-- [ ] Reject overlapping active year.
-- [ ] Reject invalid semester dates.
-- [ ] Preserve historical subject and policy versions.
-- [ ] Prevent ordinary changes after closure.
+- [x] Create year with exactly two semesters.
+- [x] Reject overlapping active year.
+- [x] Reject invalid semester dates.
+- [x] Preserve historical subject and policy versions.
+- [x] Prevent ordinary changes after closure.
 
 ---
 

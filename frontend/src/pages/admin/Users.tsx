@@ -88,7 +88,25 @@ const createUserSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
   phone: z.string().optional(),
-  role: z.enum(["ADMIN", "TEACHER", "STUDENT", "PARENT", "CASHIER"]),
+  role: z.enum([
+    "SUPER_ADMIN",
+    "ADMIN",
+    "PRINCIPAL",
+    "VICE_PRINCIPAL",
+    "ACADEMIC_DIRECTOR",
+    "REGISTRAR",
+    "EXAM_COORDINATOR",
+    "DEPARTMENT_HEAD",
+    "TEACHER",
+    "HOMEROOM_TEACHER",
+    "ACCOUNTANT",
+    "CASHIER",
+    "HR_OFFICER",
+    "LIBRARIAN",
+    "GUIDANCE_COUNSELOR",
+    "STUDENT",
+    "PARENT"
+  ]),
   schoolId: z.string().optional(),
   // Student specific
   studentId: z.string().optional(),
@@ -128,7 +146,7 @@ const updateUserSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
   phone: z.string().optional(),
-  status: z.enum(["ACTIVE", "INACTIVE", "PENDING", "SUSPENDED"]),
+  status: z.enum(["ACTIVE", "INACTIVE", "PENDING", "SUSPENDED", "APPROVED", "REJECTED"]),
 });
 
 type UpdateUserFormData = z.infer<typeof updateUserSchema>;

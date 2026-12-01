@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { academicApi } from "@/services/api";
-import type { School, AcademicYear, GradeLevel, Subject, Class, TimetableEntry } from "@/types/api";
+import type { School, AcademicYear, GradeLevel, Subject, Class, TimetableEntry, Semester, Department, Stream, GradingPolicyVersion, PromotionPolicyVersion } from "@/types/api";
 
 // Query keys
 export const academicKeys = {
@@ -379,7 +379,7 @@ export const useRemoveSubjectFromClass = () => {
 // TIMETABLE QUERIES & MUTATIONS
 // ============================================
 
-export const useTimetable = (classId: string) => {
+export const useAcademicTimetable = (classId: string) => {
   return useQuery({
     queryKey: academicKeys.timetable(classId),
     queryFn: () => academicApi.getTimetable(classId),
@@ -388,7 +388,7 @@ export const useTimetable = (classId: string) => {
   });
 };
 
-export const useTeacherTimetable = (teacherId: string) => {
+export const useAcademicTeacherTimetable = (teacherId: string) => {
   return useQuery({
     queryKey: academicKeys.teacherTimetable(teacherId),
     queryFn: () => academicApi.getTeacherTimetable(teacherId),
@@ -397,7 +397,7 @@ export const useTeacherTimetable = (teacherId: string) => {
   });
 };
 
-export const useCreateTimetableEntry = () => {
+export const useAcademicCreateTimetableEntry = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -415,7 +415,7 @@ export const useCreateTimetableEntry = () => {
   });
 };
 
-export const useUpdateTimetableEntry = () => {
+export const useAcademicUpdateTimetableEntry = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -427,7 +427,7 @@ export const useUpdateTimetableEntry = () => {
   });
 };
 
-export const useDeleteTimetableEntry = () => {
+export const useAcademicDeleteTimetableEntry = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -470,6 +470,319 @@ export const usePromoteStudents = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: academicKeys.classes() });
       queryClient.invalidateQueries({ queryKey: academicKeys.academicYears("") });
+    },
+  });
+};
+// ============================================
+// SEMESTER QUERIES & MUTATIONS
+// ============================================
+
+// Add semester keys
+// Note: Adding to academicKeys inline here since we can't modify the exported object easily
+const semesterKeys = {
+  all: (academicYearId: string) => ["academic", "semesters", academicYearId] as const,
+  semester: (id: string) => ["academic", "semester", id] as const,
+};
+
+
+
+export const useCreateSemester = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ academicYearId, data }: { academicYearId: string; data: { name: "SEMESTER_1" | "SEMESTER_2"; startDate: string; endDate: string; status?: string } }) =>
+      academicApi.createSemester(academicYearId, data),
+    onSuccess: (_, { academicYearId }) => {
+      queryClient.invalidateQueries({ queryKey: semesterKeys.all(academicYearId) });
+    },
+  });
+};
+
+export const useUpdateSemester = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<Semester> }) => academicApi.updateSemester(id, data),
+    onSuccess: (_, { id }) => {
+      queryClient.invalidateQueries({ queryKey: semesterKeys.semester(id) });
+    },
+  });
+};
+
+export const useDeleteSemester = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => academicApi.deleteSemester(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["academic", "semesters"] });
+    },
+  });
+};
+
+// ============================================
+// DEPARTMENT QUERIES & MUTATIONS
+// ============================================
+
+const departmentKeys = {
+  all: (schoolId: string) => ["academic", "departments", schoolId] as const,
+  department: (id: string) => ["academic", "department", id] as const,
+};
+
+export const useDepartments = (schoolId: string, params?: { skip?: number; take?: number }) => {
+  return useQuery({
+    queryKey: departmentKeys.all(schoolId),
+    queryFn: () => academicApi.getDepartments(schoolId, params),
+    enabled: !!schoolId,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useDepartment = (id: string) => {
+  return useQuery({
+    queryKey: departmentKeys.department(id),
+    queryFn: () => academicApi.getDepartmentById(id),
+    enabled: !!id,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useCreateDepartment = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ schoolId, data }: { schoolId: string; data: { name: string; code: string; description?: string; headId?: string } }) =>
+      academicApi.createDepartment(schoolId, data),
+    onSuccess: (_, { schoolId }) => {
+      queryClient.invalidateQueries({ queryKey: departmentKeys.all(schoolId) });
+    },
+  });
+};
+
+export const useUpdateDepartment = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<Department> }) => academicApi.updateDepartment(id, data),
+    onSuccess: (_, { id }) => {
+      queryClient.invalidateQueries({ queryKey: departmentKeys.department(id) });
+      queryClient.invalidateQueries({ queryKey: departmentKeys.all("") });
+    },
+  });
+};
+
+export const useDeleteDepartment = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => academicApi.deleteDepartment(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: departmentKeys.all("") });
+    },
+  });
+};
+
+// ============================================
+// SEMESTER QUERIES & MUTATIONS (Complete)
+// ============================================
+
+export const useSemesters = (academicYearId: string) => {
+  return useQuery({
+    queryKey: semesterKeys.all(academicYearId),
+    queryFn: () => academicApi.getSemesters(academicYearId),
+    enabled: !!academicYearId,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+// ============================================
+// STREAM QUERIES & MUTATIONS
+// ============================================
+
+const streamKeys = {
+  all: (gradeLevelId: string) => ["academic", "streams", gradeLevelId] as const,
+  stream: (id: string) => ["academic", "stream", id] as const,
+};
+
+export const useStreams = (gradeLevelId: string, params?: { skip?: number; take?: number }) => {
+  return useQuery({
+    queryKey: streamKeys.all(gradeLevelId),
+    queryFn: () => academicApi.getStreams(gradeLevelId, params),
+    enabled: !!gradeLevelId,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useStream = (id: string) => {
+  return useQuery({
+    queryKey: streamKeys.stream(id),
+    queryFn: () => academicApi.getStreamById(id),
+    enabled: !!id,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useCreateStream = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ schoolId, gradeLevelId, data }: { schoolId: string; gradeLevelId: string; data: { name: string; code: string; type?: string; description?: string; capacity?: number } }) =>
+      academicApi.createStream(schoolId, gradeLevelId, data),
+    onSuccess: (_, { gradeLevelId }) => {
+      queryClient.invalidateQueries({ queryKey: streamKeys.all(gradeLevelId) });
+    },
+  });
+};
+
+export const useUpdateStream = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<Stream> }) => academicApi.updateStream(id, data),
+    onSuccess: (_, { id }) => {
+      queryClient.invalidateQueries({ queryKey: streamKeys.stream(id) });
+      queryClient.invalidateQueries({ queryKey: streamKeys.all("") });
+    },
+  });
+};
+
+export const useDeleteStream = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => academicApi.deleteStream(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: streamKeys.all("") });
+    },
+  });
+};
+
+// ============================================
+// GRADING POLICY QUERIES & MUTATIONS
+// ============================================
+
+const gradingPolicyKeys = {
+  all: (academicYearId: string) => ["academic", "grading-policies", academicYearId] as const,
+  policy: (id: string) => ["academic", "grading-policy", id] as const,
+};
+
+export const useGradingPolicies = (academicYearId: string) => {
+  return useQuery({
+    queryKey: gradingPolicyKeys.all(academicYearId),
+    queryFn: () => academicApi.getAcademicYearById(academicYearId).then(ay => ay.gradingPolicies || []),
+    enabled: !!academicYearId,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useGradingPolicy = (id: string) => {
+  // We'll fetch via academic year and filter
+  return useQuery({
+    queryKey: gradingPolicyKeys.policy(id),
+    queryFn: async () => {
+      // This would need a backend endpoint; for now, return null
+      return null;
+    },
+    enabled: false, // Disabled until backend provides GET endpoint
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useCreateGradingPolicy = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ academicYearId, data }: { academicYearId: string; data: Partial<GradingPolicyVersion> }) =>
+      academicApi.createGradingPolicy(academicYearId, data),
+    onSuccess: (_, { academicYearId }) => {
+      queryClient.invalidateQueries({ queryKey: gradingPolicyKeys.all(academicYearId) });
+      queryClient.invalidateQueries({ queryKey: academicKeys.academicYear(academicYearId) });
+    },
+  });
+};
+
+export const useUpdateGradingPolicy = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<GradingPolicyVersion> }) => academicApi.updateGradingPolicy(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: gradingPolicyKeys.all("") });
+    },
+  });
+};
+
+export const useDeleteGradingPolicy = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => academicApi.deleteGradingPolicy(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: gradingPolicyKeys.all("") });
+    },
+  });
+};
+
+// ============================================
+// PROMOTION POLICY QUERIES & MUTATIONS
+// ============================================
+
+const promotionPolicyKeys = {
+  all: (academicYearId: string) => ["academic", "promotion-policies", academicYearId] as const,
+  policy: (id: string) => ["academic", "promotion-policy", id] as const,
+};
+
+export const usePromotionPolicies = (academicYearId: string) => {
+  return useQuery({
+    queryKey: promotionPolicyKeys.all(academicYearId),
+    queryFn: () => academicApi.getAcademicYearById(academicYearId).then(ay => ay.promotionPolicies || []),
+    enabled: !!academicYearId,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const usePromotionPolicy = (id: string) => {
+  return useQuery({
+    queryKey: promotionPolicyKeys.policy(id),
+    queryFn: async () => {
+      return null;
+    },
+    enabled: false,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useCreatePromotionPolicy = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ academicYearId, data }: { academicYearId: string; data: Partial<PromotionPolicyVersion> }) =>
+      academicApi.createPromotionPolicy(academicYearId, data),
+    onSuccess: (_, { academicYearId }) => {
+      queryClient.invalidateQueries({ queryKey: promotionPolicyKeys.all(academicYearId) });
+      queryClient.invalidateQueries({ queryKey: academicKeys.academicYear(academicYearId) });
+    },
+  });
+};
+
+export const useUpdatePromotionPolicy = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<PromotionPolicyVersion> }) => academicApi.updatePromotionPolicy(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: promotionPolicyKeys.all("") });
+    },
+  });
+};
+
+export const useDeletePromotionPolicy = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => academicApi.deletePromotionPolicy(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: promotionPolicyKeys.all("") });
     },
   });
 };

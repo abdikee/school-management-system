@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@/services/api";
-import type { LoginDto, RegisterDto, ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, User, AuthTokens } from "@/types/api";
+import type { LoginDto, RegisterDto, ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, AcceptInvitationDto, User, AuthTokens } from "@/types/api";
 import { useAuthStore } from "@/context/AuthContext";
 
 // Query keys
@@ -107,6 +107,13 @@ export const useResetPassword = () => {
 export const useVerifyEmail = () => {
   return useMutation({
     mutationFn: (token: string) => authApi.verifyEmail(token),
+  });
+};
+
+// Accept invitation mutation
+export const useAcceptInvitation = () => {
+  return useMutation({
+    mutationFn: (data: AcceptInvitationDto) => authApi.acceptInvitation(data),
   });
 };
 

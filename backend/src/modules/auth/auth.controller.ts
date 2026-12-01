@@ -66,7 +66,7 @@ export class AuthController {
 
   @Post('register')
   @UseGuards(JwtAuthGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register new user (admin only in production)' })
   @ApiResponse({ status: 201, description: 'Registration successful' })

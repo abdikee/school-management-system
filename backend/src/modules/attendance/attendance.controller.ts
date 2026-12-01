@@ -34,7 +34,7 @@ export class AttendanceController {
   // ============================================
 
   @Post('sessions')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create attendance session' })
   async createAttendanceSession(@Body() data: {
@@ -55,7 +55,7 @@ export class AttendanceController {
   }
 
   @Get('sessions')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get attendance sessions with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -135,14 +135,14 @@ export class AttendanceController {
   }
 
   @Get('sessions/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get attendance session by ID with records' })
   async getAttendanceSessionById(@Param('id') id: string) {
     return this.attendanceService.getAttendanceSessionById(id);
   }
 
   @Put('sessions/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Update attendance session' })
   async updateAttendanceSession(
     @Param('id') id: string,
@@ -152,7 +152,7 @@ export class AttendanceController {
   }
 
   @Put('sessions/:id/close')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Close attendance session' })
   async closeAttendanceSession(@Param('id') id: string) {
@@ -160,7 +160,7 @@ export class AttendanceController {
   }
 
   @Put('sessions/:id/cancel')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cancel attendance session' })
   async cancelAttendanceSession(@Param('id') id: string) {
@@ -168,7 +168,7 @@ export class AttendanceController {
   }
 
   @Delete('sessions/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete attendance session' })
   async deleteAttendanceSession(@Param('id') id: string) {
@@ -180,7 +180,7 @@ export class AttendanceController {
   // ============================================
 
   @Post('records')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Record single attendance' })
   async recordAttendance(@Body() data: {
@@ -204,7 +204,7 @@ export class AttendanceController {
   }
 
   @Post('records/bulk')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Bulk record attendance for a class' })
   async bulkRecordAttendance(@Body() data: {
@@ -233,7 +233,7 @@ export class AttendanceController {
   }
 
   @Get('records')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get attendance records with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -272,14 +272,14 @@ export class AttendanceController {
   }
 
   @Get('records/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT)
   @ApiOperation({ summary: 'Get attendance record by ID' })
   async getAttendanceById(@Param('id') id: string) {
     return this.attendanceService.getAttendanceById(id);
   }
 
   @Put('records/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Update attendance record' })
   async updateAttendance(
     @Param('id') id: string,
@@ -289,7 +289,7 @@ export class AttendanceController {
   }
 
   @Delete('records/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete attendance record' })
   async deleteAttendance(@Param('id') id: string) {
@@ -301,7 +301,7 @@ export class AttendanceController {
   // ============================================
 
   @Get('classes/:classId/today')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get today attendance for a class' })
   async getTodaysAttendance(
     @Param('classId') classId: string,
@@ -315,7 +315,7 @@ export class AttendanceController {
   // ============================================
 
   @Get('reports/class/:classId')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get class attendance report' })
   @ApiQuery({ name: 'dateFrom', required: false, type: String })
   @ApiQuery({ name: 'dateTo', required: false, type: String })
@@ -334,7 +334,7 @@ export class AttendanceController {
   }
 
   @Get('reports/student/:studentId')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT)
   @ApiOperation({ summary: 'Get student attendance report' })
   @ApiQuery({ name: 'dateFrom', required: false, type: String })
   @ApiQuery({ name: 'dateTo', required: false, type: String })
@@ -356,7 +356,7 @@ export class AttendanceController {
   }
 
   @Get('reports/stats')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Get attendance statistics' })
   @ApiQuery({ name: 'dateFrom', required: false, type: String })
   @ApiQuery({ name: 'dateTo', required: false, type: String })
@@ -374,7 +374,7 @@ export class AttendanceController {
   }
 
   @Get('reports/low-attendance')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get low attendance alerts' })
   @ApiQuery({ name: 'threshold', required: false, type: Number })
   @ApiQuery({ name: 'dateFrom', required: false, type: String })

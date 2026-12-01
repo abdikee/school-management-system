@@ -1,6 +1,6 @@
 // Enums
-export type UserRole = "ADMIN" | "TEACHER" | "STUDENT" | "PARENT" | "CASHIER";
-export type UserStatus = "ACTIVE" | "INACTIVE" | "PENDING" | "SUSPENDED";
+export type UserRole = "SUPER_ADMIN" | "ADMIN" | "PRINCIPAL" | "VICE_PRINCIPAL" | "ACADEMIC_DIRECTOR" | "REGISTRAR" | "EXAM_COORDINATOR" | "DEPARTMENT_HEAD" | "TEACHER" | "HOMEROOM_TEACHER" | "ACCOUNTANT" | "CASHIER" | "HR_OFFICER" | "LIBRARIAN" | "GUIDANCE_COUNSELOR" | "STUDENT" | "PARENT";
+export type UserStatus = "ACTIVE" | "INACTIVE" | "PENDING" | "SUSPENDED" | "APPROVED" | "REJECTED";
 export type Gender = "MALE" | "FEMALE" | "OTHER";
 export type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
 export type AttendanceSessionStatus = "OPEN" | "CLOSED" | "CANCELLED";
@@ -52,15 +52,30 @@ export interface School {
   updatedAt: string;
 }
 
+export interface Semester {
+  id: string;
+  academicYearId: string;
+  name: "SEMESTER_1" | "SEMESTER_2";
+  startDate: string;
+  endDate: string;
+  status: "DRAFT" | "ACTIVE" | "CLOSED" | "ARCHIVED";
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AcademicYear {
   id: string;
   name: string;
   startDate: string;
   endDate: string;
   isCurrent: boolean;
+  status: "DRAFT" | "ACTIVE" | "CLOSED" | "ARCHIVED";
   schoolId: string;
   createdAt: string;
   updatedAt: string;
+  semesters?: Semester[];
+  gradingPolicies?: GradingPolicyVersion[];
+  promotionPolicies?: PromotionPolicyVersion[];
 }
 
 export interface GradeLevel {
@@ -78,12 +93,111 @@ export interface Subject {
   code: string;
   description?: string;
   gradeLevelId: string;
+  departmentId?: string;
   isCore: boolean;
+  category: "CORE" | "ELECTIVE";
+  credits: number;
   color?: string;
   createdAt: string;
   updatedAt: string;
   subject?: Subject;
   class?: Class;
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  code: string;
+  description?: string;
+  schoolId: string;
+  headId?: string;
+  head?: Teacher;
+  createdAt: string;
+  updatedAt: string;
+  _count?: {
+    subjects: number;
+    teacherAssigns: number;
+  };
+}
+
+export interface Stream {
+  id: string;
+  name: string;
+  code: string;
+  type: "SCIENCE" | "SOCIAL_SCIENCE" | "BUSINESS" | "TECHNICAL" | "ARTS" | "CUSTOM";
+  description?: string;
+  gradeLevelId: string;
+  schoolId: string;
+  isActive: boolean;
+  maxStudents?: number;
+  createdAt: string;
+  updatedAt: string;
+  gradeLevel?: GradeLevel;
+  school?: School;
+  subjectCombinations?: SubjectCombination[];
+  studentEnrollments?: StudentStream[];
+}
+
+export interface SubjectCombination {
+  id: string;
+  streamId: string;
+  subjectId: string;
+  isRequired: boolean;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+  subject?: Subject;
+}
+
+export interface StudentStream {
+  id: string;
+  studentId: string;
+  streamId: string;
+  academicYearId: string;
+  enrolledAt: string;
+  createdAt: string;
+  updatedAt: string;
+  student?: Student;
+  stream?: Stream;
+  academicYear?: AcademicYear;
+}
+
+export interface GradingPolicyVersion {
+  id: string;
+  academicYearId: string;
+  gradeLevelId?: string;
+  version: number;
+  name: string;
+  assessmentWeights: Record<string, any>;
+  gradingScale: Record<string, any>;
+  semesterWeights: Record<string, any>;
+  createdAt: string;
+}
+
+export interface PromotionPolicyVersion {
+  id: string;
+  academicYearId: string;
+  gradeLevelId?: string;
+  version: number;
+  name: string;
+  rules: Record<string, any>;
+  createdAt: string;
+}
+
+export interface TeacherAssignment {
+  id: string;
+  teacherId: string;
+  departmentId: string;
+  subjectId?: string;
+  academicYearId: string;
+  isActive: boolean;
+  assignedAt: string;
+  createdAt: string;
+  updatedAt: string;
+  teacher?: Teacher;
+  department?: Department;
+  subject?: Subject;
+  academicYear?: AcademicYear;
 }
 
 export interface Class {
@@ -139,6 +253,7 @@ export interface Student {
   updatedAt: string;
   class?: Class;
   gradeLevel?: GradeLevel;
+  documents?: any[];
 }
 
 export interface Parent {
@@ -431,6 +546,11 @@ export interface ForgotPasswordDto {
 }
 
 export interface ResetPasswordDto {
+  token: string;
+  newPassword: string;
+}
+
+export interface AcceptInvitationDto {
   token: string;
   newPassword: string;
 }

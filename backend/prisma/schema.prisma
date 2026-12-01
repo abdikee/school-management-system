@@ -15,11 +15,23 @@ datasource db {
 // ============================================
 
 enum UserRole {
+  SUPER_ADMIN
   ADMIN
+  PRINCIPAL
+  VICE_PRINCIPAL
+  ACADEMIC_DIRECTOR
+  REGISTRAR
+  EXAM_COORDINATOR
+  DEPARTMENT_HEAD
   TEACHER
+  HOMEROOM_TEACHER
+  ACCOUNTANT
+  CASHIER
+  HR_OFFICER
+  LIBRARIAN
+  GUIDANCE_COUNSELOR
   STUDENT
   PARENT
-  CASHIER
 }
 
 enum UserStatus {
@@ -79,6 +91,39 @@ enum Term {
   TERM_3
   SEMESTER_1
   SEMESTER_2
+}
+
+enum AcademicYearStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+  ARCHIVED
+}
+
+enum SemesterName {
+  SEMESTER_1
+  SEMESTER_2
+}
+
+enum SemesterStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+  ARCHIVED
+}
+
+enum SubjectCategory {
+  CORE
+  ELECTIVE
+}
+
+enum StreamType {
+  SCIENCE
+  SOCIAL_SCIENCE
+  BUSINESS
+  TECHNICAL
+  ARTS
+  CUSTOM
 }
 
 enum NotificationType {
@@ -145,27 +190,86 @@ model School {
   gradeLevels   GradeLevel[]
   users         User[]
   feeStructures FeeStructure[]
+  departments   Department[]
+  streams       Stream[]
 
   @@map("schools")
 }
 
 model AcademicYear {
-  id        String   @id @default(cuid())
+  id        String             @id @default(cuid())
   name      String // e.g., "2024-2025"
   startDate DateTime
   endDate   DateTime
-  isCurrent Boolean  @default(false)
+  isCurrent Boolean            @default(false)
+  status    AcademicYearStatus @default(DRAFT)
   schoolId  String
-  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
 
-  classes       Class[]
-  feeStructures FeeStructure[]
-  reportCards   ReportCard[]
+  classes           Class[]
+  feeStructures     FeeStructure[]
+  reportCards       ReportCard[]
+  semesters         Semester[]
+  gradingPolicies   GradingPolicyVersion[]
+  promotionPolicies PromotionPolicyVersion[]
+  studentStreams    StudentStream[]
+  teacherAssignments TeacherAssignment[]
 
   @@unique([schoolId, name])
+  @@index([schoolId, status])
   @@map("academic_years")
+}
+
+model Semester {
+  id             String         @id @default(cuid())
+  academicYearId String
+  academicYear   AcademicYear   @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  name           SemesterName
+  startDate      DateTime
+  endDate        DateTime
+  status         SemesterStatus @default(DRAFT)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([academicYearId, name])
+  @@index([academicYearId, status])
+  @@map("semesters")
+}
+
+model GradingPolicyVersion {
+  id                String       @id @default(cuid())
+  academicYearId    String
+  academicYear      AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  gradeLevelId      String?
+  gradeLevel        GradeLevel?  @relation(fields: [gradeLevelId], references: [id], onDelete: SetNull)
+  version           Int
+  name              String
+  assessmentWeights Json
+  gradingScale      Json
+  semesterWeights   Json
+  createdAt         DateTime     @default(now())
+
+  @@unique([academicYearId, gradeLevelId, version])
+  @@index([academicYearId, gradeLevelId])
+  @@map("grading_policy_versions")
+}
+
+model PromotionPolicyVersion {
+  id             String       @id @default(cuid())
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  gradeLevelId   String?
+  gradeLevel     GradeLevel?  @relation(fields: [gradeLevelId], references: [id], onDelete: SetNull)
+  version        Int
+  name           String
+  rules          Json
+  createdAt      DateTime     @default(now())
+
+  @@unique([academicYearId, gradeLevelId, version])
+  @@index([academicYearId, gradeLevelId])
+  @@map("promotion_policy_versions")
 }
 
 model GradeLevel {
@@ -177,13 +281,88 @@ model GradeLevel {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  classes       Class[]
-  subjects      Subject[]
-  feeStructures FeeStructure[]
-  students      Student[]
+  classes           Class[]
+  subjects          Subject[]
+  feeStructures     FeeStructure[]
+  students          Student[]
+  gradingPolicies   GradingPolicyVersion[]
+  promotionPolicies PromotionPolicyVersion[]
+  streams           Stream[]
 
   @@unique([schoolId, name])
   @@map("grade_levels")
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String
+  code        String // e.g., "SCI", "HUM", "BUS"
+  description String?
+  schoolId    String
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  headId      String?  @unique
+  head        Teacher? @relation("DepartmentHead", fields: [headId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subjects       Subject[]
+  teacherAssigns TeacherAssignment[]
+
+  @@unique([schoolId, code])
+  @@map("departments")
+}
+
+model Stream {
+  id           String      @id @default(cuid())
+  name         String      // e.g., "Natural Science", "Social Science", "Business"
+  code         String      // e.g., "SCI", "SOC", "BUS"
+  type         StreamType
+  description  String?
+  gradeLevelId String
+  gradeLevel   GradeLevel  @relation(fields: [gradeLevelId], references: [id], onDelete: Cascade)
+  schoolId     String
+  school       School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  isActive     Boolean     @default(true)
+  maxStudents  Int?        // Optional capacity
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  subjectCombinations SubjectCombination[]
+  studentEnrollments  StudentStream[]
+
+  @@unique([schoolId, gradeLevelId, code])
+  @@map("streams")
+}
+
+model SubjectCombination {
+  id          String   @id @default(cuid())
+  streamId    String
+  stream      Stream   @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  subjectId   String
+  subject     Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  isRequired  Boolean  @default(true) // Required vs elective within the stream
+  order       Int      @default(0) // For display ordering
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([streamId, subjectId])
+  @@map("subject_combinations")
+}
+
+model StudentStream {
+  id          String   @id @default(cuid())
+  studentId   String
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  streamId    String
+  stream      Stream   @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  academicYearId String
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  enrolledAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([studentId, academicYearId])
+  @@map("student_streams")
 }
 
 // ============================================
@@ -325,7 +504,11 @@ model Subject {
   description  String?
   gradeLevelId String
   gradeLevel   GradeLevel @relation(fields: [gradeLevelId], references: [id], onDelete: Cascade)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   isCore       Boolean    @default(true)
+  category     SubjectCategory @default(CORE)
+  credits      Int        @default(1) // Workload/credits
   color        String? // Hex color for UI
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
@@ -335,6 +518,8 @@ model Subject {
   attendanceSessions AttendanceSession[]
   attendances        Attendance[]
   timetableEntries   TimetableEntry[]
+  subjectCombinations SubjectCombination[]
+  teacherAssignments TeacherAssignment[]
 
   @@unique([gradeLevelId, code])
   @@map("subjects")
@@ -376,8 +561,29 @@ model Teacher {
   attendanceSessions AttendanceSession[]
   gradedAssessments  Grade[]             @relation("GradedBy")
   timetableEntries   TimetableEntry[]    @relation("TimetableEntries")
+  departmentAssigns  TeacherAssignment[] @relation("TeacherAssignments")
+  headedDepartment   Department?         @relation("DepartmentHead")
 
   @@map("teachers")
+}
+
+model TeacherAssignment {
+  id           String   @id @default(cuid())
+  teacherId    String
+  teacher      Teacher  @relation("TeacherAssignments", fields: [teacherId], references: [id], onDelete: Cascade)
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  subjectId    String?
+  subject      Subject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  academicYearId String
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  isActive     Boolean  @default(true)
+  assignedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([teacherId, departmentId, academicYearId, subjectId])
+  @@map("teacher_assignments")
 }
 
 model Student {
@@ -402,11 +608,12 @@ model Student {
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
-  attendances     Attendance[]
-  grades          Grade[]
-  reportCards     ReportCard[]
-  invoices        Invoice[]
-  parentRelations ParentStudent[]
+  attendances        Attendance[]
+  grades             Grade[]
+  reportCards        ReportCard[]
+  invoices           Invoice[]
+  parentRelations    ParentStudent[]
+  streamEnrollments  StudentStream[]
 
   @@map("students")
 }

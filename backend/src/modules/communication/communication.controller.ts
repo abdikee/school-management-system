@@ -34,7 +34,7 @@ export class CommunicationController {
   // ============================================
 
   @Post('messages')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Send a message' })
   async sendMessage(@Body() data: {
@@ -51,7 +51,7 @@ export class CommunicationController {
   }
 
   @Get('messages')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @ApiOperation({ summary: 'Get messages (sent, received, or all)' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -77,28 +77,28 @@ export class CommunicationController {
   }
 
   @Get('messages/unread-count')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @ApiOperation({ summary: 'Get unread message count' })
   async getUnreadMessageCount(@CurrentUser('id') userId: string) {
     return this.communicationService.getUnreadMessageCount(userId);
   }
 
   @Get('messages/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @ApiOperation({ summary: 'Get message by ID with thread' })
   async getMessageById(@Param('id') id: string, @CurrentUser('id') userId: string) {
     return this.communicationService.getMessageById(id, userId);
   }
 
   @Get('messages/:id/thread')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @ApiOperation({ summary: 'Get message thread (parent + replies)' })
   async getMessageThread(@Param('id') id: string, @CurrentUser('id') userId: string) {
     return this.communicationService.getMessageThread(id, userId);
   }
 
   @Put('messages/:id/read')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark message as read' })
   async markMessageAsRead(@Param('id') id: string, @CurrentUser('id') userId: string) {
@@ -106,7 +106,7 @@ export class CommunicationController {
   }
 
   @Put('messages/:id/unread')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark message as unread' })
   async markMessageAsUnread(@Param('id') id: string, @CurrentUser('id') userId: string) {
@@ -114,7 +114,7 @@ export class CommunicationController {
   }
 
   @Delete('messages/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete message' })
   async deleteMessage(@Param('id') id: string, @CurrentUser('id') userId: string) {
@@ -126,7 +126,7 @@ export class CommunicationController {
   // ============================================
 
   @Post('announcements')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create announcement' })
   async createAnnouncement(@Body() data: {
@@ -146,7 +146,7 @@ export class CommunicationController {
   }
 
   @Get('announcements')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get announcements with filters (admin/teacher view)' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -182,7 +182,7 @@ export class CommunicationController {
   }
 
   @Get('announcements/my')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @ApiOperation({ summary: 'Get announcements for current user' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -201,14 +201,14 @@ export class CommunicationController {
   }
 
   @Get('announcements/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @ApiOperation({ summary: 'Get announcement by ID' })
   async getAnnouncementById(@Param('id') id: string) {
     return this.communicationService.getAnnouncementById(id);
   }
 
   @Put('announcements/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @ApiOperation({ summary: 'Update announcement' })
   async updateAnnouncement(
     @Param('id') id: string,
@@ -219,7 +219,7 @@ export class CommunicationController {
   }
 
   @Put('announcements/:id/publish')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Publish announcement' })
   async publishAnnouncement(@Param('id') id: string, @CurrentUser('id') userId: string) {
@@ -227,7 +227,7 @@ export class CommunicationController {
   }
 
   @Put('announcements/:id/unpublish')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Unpublish announcement' })
   async unpublishAnnouncement(@Param('id') id: string, @CurrentUser('id') userId: string) {
@@ -235,7 +235,7 @@ export class CommunicationController {
   }
 
   @Delete('announcements/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete announcement' })
   async deleteAnnouncement(@Param('id') id: string, @CurrentUser('id') userId: string) {
@@ -247,7 +247,7 @@ export class CommunicationController {
   // ============================================
 
   @Post('notifications')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create notification (admin only)' })
   async createNotification(@Body() data: {
@@ -262,7 +262,7 @@ export class CommunicationController {
   }
 
   @Post('notifications/send')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Send notification with channels (admin only)' })
   async sendNotification(@Body() data: {
@@ -280,7 +280,7 @@ export class CommunicationController {
   }
 
   @Get('notifications')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @ApiOperation({ summary: 'Get notifications for current user' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -309,21 +309,21 @@ export class CommunicationController {
   }
 
   @Get('notifications/unread-count')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @ApiOperation({ summary: 'Get unread notification count' })
   async getUnreadNotificationCount(@CurrentUser('id') userId: string) {
     return this.communicationService.getUnreadNotificationCount(userId);
   }
 
   @Get('notifications/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @ApiOperation({ summary: 'Get notification by ID' })
   async getNotificationById(@Param('id') id: string, @CurrentUser('id') userId: string) {
     return this.communicationService.getNotificationById(id, userId);
   }
 
   @Put('notifications/:id/read')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark notification as read' })
   async markNotificationAsRead(@Param('id') id: string, @CurrentUser('id') userId: string) {
@@ -331,7 +331,7 @@ export class CommunicationController {
   }
 
   @Put('notifications/read-all')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark all notifications as read' })
   async markAllNotificationsAsRead(@CurrentUser('id') userId: string) {
@@ -339,7 +339,7 @@ export class CommunicationController {
   }
 
   @Delete('notifications/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete notification' })
   async deleteNotification(@Param('id') id: string, @CurrentUser('id') userId: string) {

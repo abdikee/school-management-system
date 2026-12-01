@@ -430,7 +430,14 @@ export class CommunicationService {
     if (announcement.authorId !== userId) {
       // Check if user is admin
       const user = await this.prisma.user.findUnique({ where: { id: userId } });
-      if (user?.role !== UserRole.ADMIN) {
+      const adminRoles = new Set<UserRole>([
+        UserRole.SUPER_ADMIN,
+        UserRole.PRINCIPAL,
+        UserRole.VICE_PRINCIPAL,
+        UserRole.ACADEMIC_DIRECTOR,
+        UserRole.DEPARTMENT_HEAD,
+      ]);
+      if (!user || !user.role || !adminRoles.has(user.role)) {
         throw new ForbiddenException('Not authorized to update this announcement');
       }
     }
@@ -452,7 +459,14 @@ export class CommunicationService {
 
     if (announcement.authorId !== userId) {
       const user = await this.prisma.user.findUnique({ where: { id: userId } });
-      if (user?.role !== UserRole.ADMIN) {
+      const adminRoles = new Set<UserRole>([
+        UserRole.SUPER_ADMIN,
+        UserRole.PRINCIPAL,
+        UserRole.VICE_PRINCIPAL,
+        UserRole.ACADEMIC_DIRECTOR,
+        UserRole.DEPARTMENT_HEAD,
+      ]);
+      if (!user || !user.role || !adminRoles.has(user.role)) {
         throw new ForbiddenException('Not authorized to publish this announcement');
       }
     }
@@ -483,7 +497,14 @@ export class CommunicationService {
 
     if (announcement.authorId !== userId) {
       const user = await this.prisma.user.findUnique({ where: { id: userId } });
-      if (user?.role !== UserRole.ADMIN) {
+      const adminRoles = new Set<UserRole>([
+        UserRole.SUPER_ADMIN,
+        UserRole.PRINCIPAL,
+        UserRole.VICE_PRINCIPAL,
+        UserRole.ACADEMIC_DIRECTOR,
+        UserRole.DEPARTMENT_HEAD,
+      ]);
+      if (!user || !user.role || !adminRoles.has(user.role)) {
         throw new ForbiddenException('Not authorized to unpublish this announcement');
       }
     }
@@ -505,7 +526,14 @@ export class CommunicationService {
 
     if (announcement.authorId !== userId) {
       const user = await this.prisma.user.findUnique({ where: { id: userId } });
-      if (user?.role !== UserRole.ADMIN) {
+      const adminRoles = new Set<UserRole>([
+        UserRole.SUPER_ADMIN,
+        UserRole.PRINCIPAL,
+        UserRole.VICE_PRINCIPAL,
+        UserRole.ACADEMIC_DIRECTOR,
+        UserRole.DEPARTMENT_HEAD,
+      ]);
+      if (!user || !user.role || !adminRoles.has(user.role)) {
         throw new ForbiddenException('Not authorized to delete this announcement');
       }
     }

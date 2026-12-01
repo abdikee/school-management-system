@@ -11,7 +11,18 @@ export class StudentAccessService {
     role: UserRole,
     studentId: string,
   ): Promise<void> {
-    if (role === UserRole.ADMIN || role === UserRole.CASHIER) {
+    const adminRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.PRINCIPAL,
+      UserRole.VICE_PRINCIPAL,
+      UserRole.ACADEMIC_DIRECTOR,
+      UserRole.REGISTRAR,
+      UserRole.DEPARTMENT_HEAD,
+      UserRole.EXAM_COORDINATOR,
+      UserRole.ACCOUNTANT,
+      UserRole.CASHIER,
+    ]);
+    if (adminRoles.has(role)) {
       return;
     }
 

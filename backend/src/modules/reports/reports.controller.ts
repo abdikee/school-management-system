@@ -33,7 +33,7 @@ export class ReportsController {
   // ============================================
 
   @Get('dashboard')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @ApiOperation({ summary: 'Get admin dashboard overview' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
@@ -186,7 +186,7 @@ export class ReportsController {
   // ============================================
 
   @Get('attendance/summary')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.EXAM_COORDINATOR, UserRole.REGISTRAR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get attendance summary' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
@@ -210,7 +210,7 @@ export class ReportsController {
   }
 
   @Get('attendance/student/:studentId')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.EXAM_COORDINATOR, UserRole.REGISTRAR, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT)
   @ApiOperation({ summary: 'Get student attendance report' })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
   @ApiQuery({ name: 'dateFrom', required: false, type: String })
@@ -233,7 +233,7 @@ export class ReportsController {
   }
 
   @Get('attendance/class/:classId')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.EXAM_COORDINATOR, UserRole.REGISTRAR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get class attendance report' })
   @ApiQuery({ name: 'dateFrom', required: false, type: String })
   @ApiQuery({ name: 'dateTo', required: false, type: String })
@@ -253,7 +253,7 @@ export class ReportsController {
   }
 
   @Get('attendance/trends')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.EXAM_COORDINATOR, UserRole.REGISTRAR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get attendance trends over time' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
@@ -284,7 +284,7 @@ export class ReportsController {
   // ============================================
 
   @Get('grades/summary')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.EXAM_COORDINATOR, UserRole.REGISTRAR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get grade summary statistics' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
@@ -308,7 +308,7 @@ export class ReportsController {
   }
 
   @Get('grades/student/:studentId')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.EXAM_COORDINATOR, UserRole.REGISTRAR, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT)
   @ApiOperation({ summary: 'Get student grade report' })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
   @ApiQuery({ name: 'classSubjectId', required: false, type: String })
@@ -331,7 +331,7 @@ export class ReportsController {
   }
 
   @Get('grades/class/:classId')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.EXAM_COORDINATOR, UserRole.REGISTRAR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get class grade report' })
   @ApiQuery({ name: 'subjectId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
@@ -355,7 +355,7 @@ export class ReportsController {
   // ============================================
 
   @Get('finance/dashboard')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @ApiOperation({ summary: 'Get finance dashboard' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
@@ -376,7 +376,7 @@ export class ReportsController {
   }
 
   @Get('finance/fee-collection')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @ApiOperation({ summary: 'Get fee collection report' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
@@ -404,7 +404,7 @@ export class ReportsController {
   // ============================================
 
   @Get('enrollment')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @ApiOperation({ summary: 'Get enrollment report' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
@@ -422,7 +422,7 @@ export class ReportsController {
   }
 
   @Get('teachers/workload')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @ApiOperation({ summary: 'Get teacher workload report' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
@@ -441,7 +441,7 @@ export class ReportsController {
   // ============================================
 
   @Get('export/attendance')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.EXAM_COORDINATOR, UserRole.REGISTRAR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Export attendance report as CSV' })
   @ApiQuery({ name: 'classId', required: true, type: String })
   @ApiQuery({ name: 'dateFrom', required: false, type: String })
@@ -493,7 +493,7 @@ export class ReportsController {
   }
 
   @Get('export/grades')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.EXAM_COORDINATOR, UserRole.REGISTRAR, UserRole.TEACHER)
   @ApiOperation({ summary: 'Export grades report as CSV' })
   @ApiQuery({ name: 'classId', required: false, type: String })
   @ApiQuery({ name: 'subjectId', required: false, type: String })
@@ -537,7 +537,7 @@ export class ReportsController {
   }
 
   @Get('export/finance')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @ApiOperation({ summary: 'Export finance report as CSV' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
@@ -598,7 +598,7 @@ export class ReportsController {
   }
 
   @Get('export/enrollment')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @ApiOperation({ summary: 'Export enrollment report as CSV' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })

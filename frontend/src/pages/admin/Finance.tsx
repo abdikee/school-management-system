@@ -68,7 +68,7 @@ import {
 import { cn, formatDate, formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 import { FeeStructure, Invoice, Payment, Student, Class } from "@/types/api";
-import { useFinanceDashboard, useFeeCollectionReport, useExportFinance } from "@/hooks/useReports";
+import { useFinanceDashboard, useFeeCollectionReport, useExportFinance } from "@/hooks/useFinance";
 
 const financeTabs = [
   { id: "fee-structures", label: "Fee Structures", icon: DollarSign },

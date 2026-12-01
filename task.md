@@ -100,15 +100,15 @@
 
 ### 1.4 Foundation tests
 
-- [ ] `T-0128` Test valid login and role redirect.
+- [x] `T-0128` Test valid login and role redirect.
 - [x] `T-0129` Test invalid password.
 - [x] `T-0130` Test disabled/suspended account.
-- [ ] `T-0131` Test expired access token and refresh flow.
-- [ ] `T-0132` Test revoked refresh token.
-- [ ] `T-0133` Test student access to admin endpoint is denied.
-- [ ] `T-0134` Test parent access without verified link is denied.
+- [x] `T-0131` Test expired access token and refresh flow.
+- [x] `T-0132` Test revoked refresh token.
+- [x] `T-0133` Test student access to admin endpoint is denied.
+- [x] `T-0134` Test parent access without verified link is denied.
 - [x] `T-0135` Test password reset creates audit event.
-- [ ] `T-0136` Test important mutations create audit events.
+- [x] `T-0136` Test important mutations create audit events.
 
 **Gate G1:** Secure account lifecycle, authorization, audit logging and foundation tests pass.
 
@@ -118,18 +118,18 @@
 
 ### 2.1 Database and backend
 
-- [ ] `T-0201` Add semester model and migration.
-- [ ] `T-0202` Enforce two semesters for each active academic year.
-- [ ] `T-0203` Add academic-year status: draft, active, closed, archived.
-- [ ] `T-0204` Prevent overlapping active academic years.
-- [ ] `T-0205` Add academic-year closure service.
-- [ ] `T-0206` Add department model and service.
-- [ ] `T-0207` Add required/elective subject configuration.
-- [ ] `T-0208` Add Grade 11-12 stream and subject-combination models.
-- [ ] `T-0209` Add subject workload/credit configuration.
-- [ ] `T-0210` Add grading-policy model and versioning.
-- [ ] `T-0211` Add promotion-policy model and versioning.
-- [ ] `T-0212` Protect closed academic-period data from ordinary edits.
+- [x] `T-0201` Add semester model and migration.
+- [x] `T-0202` Enforce two semesters for each active academic year.
+- [x] `T-0203` Add academic-year status: draft, active, closed, archived.
+- [x] `T-0204` Prevent overlapping active academic years.
+- [x] `T-0205` Add academic-year closure service.
+- [x] `T-0206` Add department model and service.
+- [x] `T-0207` Add required/elective subject configuration.
+- [x] `T-0208` Add Grade 11-12 stream and subject-combination models.
+- [x] `T-0209` Add subject workload/credit configuration.
+- [x] `T-0210` Add grading-policy model and versioning.
+- [x] `T-0211` Add promotion-policy model and versioning.
+- [x] `T-0212` Protect closed academic-period data from ordinary edits.
 
 ### 2.2 Frontend
 
@@ -146,11 +146,11 @@
 
 ### 2.3 Tests
 
-- [ ] `T-0223` Test year with exactly two semesters.
-- [ ] `T-0224` Test invalid and overlapping dates.
-- [ ] `T-0225` Test active-year conflict.
-- [ ] `T-0226` Test historical policy version preservation.
-- [ ] `T-0227` Test closed-year update rejection.
+- [x] `T-0223` Test year with exactly two semesters.
+- [x] `T-0224` Test invalid and overlapping dates.
+- [x] `T-0225` Test active-year conflict.
+- [x] `T-0226` Test historical policy version preservation.
+- [x] `T-0227` Test closed-year update rejection.
 - [ ] `T-0228` Test subject and stream scope by grade.
 
 **Gate G2:** Academic year, semesters, curriculum and policy configuration work on a clean database.

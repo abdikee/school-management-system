@@ -14,13 +14,23 @@ export interface SearchResult {
 
 @Injectable()
 export class SearchService {
+  private readonly adminRoles = new Set<UserRole>([
+    UserRole.SUPER_ADMIN,
+    UserRole.PRINCIPAL,
+    UserRole.VICE_PRINCIPAL,
+    UserRole.ACADEMIC_DIRECTOR,
+    UserRole.REGISTRAR,
+    UserRole.DEPARTMENT_HEAD,
+    UserRole.EXAM_COORDINATOR,
+  ]);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async search(query: string, userId: string, role: UserRole) {
     const textFilter = { contains: query, mode: 'insensitive' as const };
     const results: SearchResult[] = [];
 
-    if (role === UserRole.ADMIN) {
+    if (this.adminRoles.has(role)) {
       const users = await this.prisma.user.findMany({
         where: {
           OR: [
@@ -72,10 +82,10 @@ export class SearchService {
       id: schoolClass.id,
       title: schoolClass.name,
       description: `${schoolClass.gradeLevel.name}${schoolClass.room ? ` · Room ${schoolClass.room}` : ''}`,
-      href: role === UserRole.ADMIN ? `/admin/academic?classId=${schoolClass.id}` : '/teacher/classes',
+      href: this.adminRoles.has(role) ? `/admin/academic?classId=${schoolClass.id}` : '/teacher/classes',
     })));
 
-    const subjectAccess: Prisma.SubjectWhereInput = role === UserRole.ADMIN
+    const subjectAccess: Prisma.SubjectWhereInput = this.adminRoles.has(role)
       ? {}
       : { classSubjects: { some: { class: classAccess } } };
     const subjects = await this.prisma.subject.findMany({
@@ -101,7 +111,7 @@ export class SearchService {
       id: subject.id,
       title: subject.name,
       description: `${subject.code} · ${subject.gradeLevel.name}`,
-      href: role === UserRole.ADMIN ? '/admin/academic' : role === UserRole.TEACHER ? '/teacher/classes' : '/student/reports',
+      href: this.adminRoles.has(role) ? '/admin/academic' : role === UserRole.TEACHER ? '/teacher/classes' : '/student/reports',
     })));
 
     const announcements = await this.prisma.announcement.findMany({
@@ -120,7 +130,7 @@ export class SearchService {
       id: announcement.id,
       title: announcement.title,
       description: announcement.body.slice(0, 120),
-      href: role === UserRole.ADMIN ? '/admin/communication' : role === UserRole.TEACHER ? '/teacher/communication' : role === UserRole.PARENT ? '/parent/communication' : '/notifications',
+      href: this.adminRoles.has(role) ? '/admin/communication' : role === UserRole.TEACHER ? '/teacher/communication' : role === UserRole.PARENT ? '/parent/communication' : '/notifications',
     })));
 
     const messages = await this.prisma.message.findMany({
@@ -148,14 +158,14 @@ export class SearchService {
       id: message.id,
       title: message.subject || 'Message',
       description: `${message.sender.firstName} ${message.sender.lastName} · ${message.body.slice(0, 100)}`,
-      href: role === UserRole.ADMIN ? '/admin/communication' : role === UserRole.TEACHER ? '/teacher/communication' : role === UserRole.PARENT ? '/parent/communication' : '/notifications',
+      href: this.adminRoles.has(role) ? '/admin/communication' : role === UserRole.TEACHER ? '/teacher/communication' : role === UserRole.PARENT ? '/parent/communication' : '/notifications',
     })));
 
     return { query, total: results.length, results };
   }
 
   private async getClassAccess(userId: string, role: UserRole): Promise<Prisma.ClassWhereInput> {
-    if (role === UserRole.ADMIN) return {};
+    if (this.adminRoles.has(role)) return {};
 
     if (role === UserRole.TEACHER) {
       return {

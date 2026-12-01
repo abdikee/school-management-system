@@ -38,7 +38,7 @@ export class FinanceController {
   // ============================================
 
   @Post('fee-structures')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @Permissions('finance.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create fee structure' })
@@ -58,7 +58,7 @@ export class FinanceController {
   }
 
   @Get('fee-structures')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.PARENT, UserRole.CASHIER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT)
   @ApiOperation({ summary: 'Get all fee structures with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -85,14 +85,14 @@ export class FinanceController {
   }
 
   @Get('fee-structures/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.PARENT, UserRole.CASHIER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT)
   @ApiOperation({ summary: 'Get fee structure by ID' })
   async getFeeStructureById(@Param('id') id: string) {
     return this.financeService.getFeeStructureById(id);
   }
 
   @Put('fee-structures/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @Permissions('finance.manage')
   @ApiOperation({ summary: 'Update fee structure' })
   async updateFeeStructure(
@@ -103,7 +103,7 @@ export class FinanceController {
   }
 
   @Delete('fee-structures/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @Permissions('finance.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete fee structure' })
@@ -116,7 +116,7 @@ export class FinanceController {
   // ============================================
 
   @Post('invoices')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @Permissions('finance.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create invoice' })
@@ -138,7 +138,7 @@ export class FinanceController {
   }
 
   @Post('invoices/bulk')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @Permissions('finance.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Bulk generate invoices for multiple students' })
@@ -155,7 +155,7 @@ export class FinanceController {
   }
 
   @Post('invoices/generate')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @Permissions('finance.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Generate invoices for a class or selected students' })
@@ -170,7 +170,7 @@ export class FinanceController {
   }
 
   @Get('invoices')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT)
   @ApiOperation({ summary: 'Get invoices with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -206,7 +206,7 @@ export class FinanceController {
   }
 
   @Get('invoices/overdue')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @ApiOperation({ summary: 'Get overdue invoices' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   async getOverdueInvoices(@Query('schoolId') schoolId?: string) {
@@ -214,7 +214,7 @@ export class FinanceController {
   }
 
   @Get('invoices/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.PARENT, UserRole.STUDENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT, UserRole.STUDENT)
   @ApiOperation({ summary: 'Get invoice by ID with payments' })
   async getInvoiceById(
     @Param('id') id: string,
@@ -226,7 +226,7 @@ export class FinanceController {
   }
 
   @Put('invoices/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @Permissions('finance.manage')
   @ApiOperation({ summary: 'Update invoice' })
   async updateInvoice(
@@ -237,7 +237,7 @@ export class FinanceController {
   }
 
   @Delete('invoices/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @Permissions('finance.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete invoice (only if no payments)' })
@@ -250,7 +250,7 @@ export class FinanceController {
   // ============================================
 
   @Post('payments')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.CASHIER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER)
   @Permissions('finance.payment.record')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Record payment' })
@@ -273,7 +273,7 @@ export class FinanceController {
   }
 
   @Get('payments')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.PARENT, UserRole.CASHIER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT)
   @ApiOperation({ summary: 'Get payments with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -306,7 +306,7 @@ export class FinanceController {
   }
 
   @Get('payments/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.PARENT, UserRole.STUDENT, UserRole.CASHIER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT, UserRole.STUDENT)
   @ApiOperation({ summary: 'Get payment by ID' })
   async getPaymentById(
     @Param('id') id: string,
@@ -318,7 +318,7 @@ export class FinanceController {
   }
 
   @Delete('payments/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @Permissions('finance.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete payment (updates invoice status)' })
@@ -331,7 +331,7 @@ export class FinanceController {
   // ============================================
 
   @Get('dashboard')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @ApiOperation({ summary: 'Get finance dashboard overview' })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
@@ -344,7 +344,7 @@ export class FinanceController {
   }
 
   @Get('students/:studentId/summary')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.PARENT, UserRole.STUDENT, UserRole.CASHIER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT, UserRole.STUDENT)
   @ApiOperation({ summary: 'Get student fee summary' })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
   async getStudentFeeSummary(
@@ -358,7 +358,7 @@ export class FinanceController {
   }
 
   @Get('fee-structures/:id/revenue')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @ApiOperation({ summary: 'Get revenue report for a fee structure' })
   async getFeeStructureRevenue(@Param('id') id: string) {
     return this.financeService.getFeeStructureRevenue(id);

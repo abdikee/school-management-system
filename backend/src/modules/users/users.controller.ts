@@ -35,7 +35,7 @@ export class UsersController {
   // ============================================
 
   @Get()
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Get all users with pagination' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -59,7 +59,7 @@ export class UsersController {
   }
 
   @Get('activity')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @Permissions('audit.read')
   @ApiOperation({ summary: 'Get recent platform activity' })
   async getActivity(
@@ -73,7 +73,7 @@ export class UsersController {
   }
 
   @Get('permissions')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @Permissions('user.manage')
   @ApiOperation({ summary: 'List permissions and role assignments' })
   async getPermissions() {
@@ -81,7 +81,7 @@ export class UsersController {
   }
 
   @Put('permissions/:role')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @Permissions('user.manage')
   @ApiOperation({ summary: 'Replace permissions assigned to a role' })
   async updatePermissions(
@@ -95,7 +95,7 @@ export class UsersController {
   }
 
   @Post('cashiers')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @Permissions('user.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a cashier account' })
@@ -126,14 +126,14 @@ export class UsersController {
   }
 
   @Get(':id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Get user by ID' })
   async findById(@Param('id') id: string) {
     return this.usersService.findById(id);
   }
 
   @Put(':id/status')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @Permissions('user.manage')
   @ApiOperation({ summary: 'Update user status' })
   async updateStatus(
@@ -144,7 +144,7 @@ export class UsersController {
   }
 
   @Post(':id/activate')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @Permissions('user.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Activate a pending user account' })
@@ -153,7 +153,7 @@ export class UsersController {
   }
 
   @Post(':id/invite')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @Permissions('user.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Create an account invitation for a user' })
@@ -162,7 +162,7 @@ export class UsersController {
   }
 
   @Post(':id/reset-password')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @Permissions('user.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset a user password as an administrator' })
@@ -179,7 +179,7 @@ export class UsersController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete user' })
   async delete(@Param('id') id: string) {
@@ -191,7 +191,7 @@ export class UsersController {
   // ============================================
 
   @Post('students')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create new student' })
   async createStudent(@Body() data: {
@@ -217,7 +217,7 @@ export class UsersController {
   }
 
   @Get('students')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get all students with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -241,14 +241,14 @@ export class UsersController {
   }
 
   @Get('students/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.PARENT)
   @ApiOperation({ summary: 'Get student by ID' })
   async getStudentById(@Param('id') id: string) {
     return this.usersService.getStudentById(id);
   }
 
   @Put('students/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Update student' })
   async updateStudent(
     @Param('id') id: string,
@@ -258,7 +258,7 @@ export class UsersController {
   }
 
   @Post('students/:id/enroll')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Enroll student in class' })
   async enrollStudent(
     @Param('id') studentId: string,
@@ -268,7 +268,7 @@ export class UsersController {
   }
 
   @Post('students/:id/transfer')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Transfer student to another class' })
   async transferStudent(
     @Param('id') studentId: string,
@@ -282,7 +282,7 @@ export class UsersController {
   // ============================================
 
   @Post('teachers')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create new teacher' })
   async createTeacher(@Body() data: {
@@ -305,7 +305,7 @@ export class UsersController {
   }
 
   @Get('teachers')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Get all teachers' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -323,14 +323,14 @@ export class UsersController {
   }
 
   @Get('teachers/:id')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get teacher by ID' })
   async getTeacherById(@Param('id') id: string) {
     return this.usersService.getTeacherById(id);
   }
 
   @Put('teachers/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Update teacher' })
   async updateTeacher(
     @Param('id') id: string,
@@ -344,7 +344,7 @@ export class UsersController {
   // ============================================
 
   @Post('parents')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create new parent' })
   async createParent(@Body() data: {
@@ -367,7 +367,7 @@ export class UsersController {
   }
 
   @Get('parents')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Get all parents' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -385,14 +385,14 @@ export class UsersController {
   }
 
   @Get('parents/:id')
-  @Roles(UserRole.ADMIN, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.DEPARTMENT_HEAD, UserRole.PARENT)
   @ApiOperation({ summary: 'Get parent by ID with children' })
   async getParentById(@Param('id') id: string) {
     return this.usersService.getParentById(id);
   }
 
   @Put('parents/:id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Update parent' })
   async updateParent(
     @Param('id') id: string,
@@ -402,7 +402,7 @@ export class UsersController {
   }
 
   @Post('parents/:parentId/students')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Link parent to student' })
   async linkParentToStudent(
     @Param('parentId') parentId: string,
@@ -417,7 +417,7 @@ export class UsersController {
   }
 
   @Delete('parents/:parentId/students/:studentId')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Unlink parent from student' })
   async unlinkParentFromStudent(
@@ -432,7 +432,7 @@ export class UsersController {
   // ============================================
 
   @Post('bulk')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Bulk create users' })
   async bulkCreateUsers(
     @Body() users: Array<{

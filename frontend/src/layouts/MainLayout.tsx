@@ -1,27 +1,62 @@
-import { useState, useEffect } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { ReactNode, useState } from "react";
+import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
+import { useAuthStore } from "@/context/AuthContext";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
+import { Breadcrumb } from "@/components/layout/Breadcrumb";
+import { cn } from "@/lib/utils";
 
-export function MainLayout() {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+interface MainLayoutProps {
+  children?: ReactNode;
+}
+
+export function MainLayout({ children }: MainLayoutProps) {
+  const { user } = useAuthStore();
+  const navigate = useNavigate();
   const location = useLocation();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Close sidebar on mobile when route changes
-  useEffect(() => {
-    if (window.innerWidth < 1024) {
-      setSidebarOpen(false);
-    }
-  }, [location.pathname]);
+  // Determine role-based layout
+  const role = user?.role || "STUDENT";
 
   return (
-    <div className="app-shell min-h-screen">
-      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="lg:pl-72">
-        <Header onMenuClick={() => setSidebarOpen(true)} />
-        <main className="relative mx-auto max-w-[1680px] px-4 py-6 sm:px-8 sm:py-8 lg:px-10">
-          <div className="pointer-events-none absolute inset-x-10 top-0 -z-0 h-40 rounded-full bg-emerald-100/30 blur-3xl" />
-          <div className="relative z-10"><Outlet /></div>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex">
+      {/* Mobile sidebar overlay */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Sidebar */}
+      <Sidebar
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        role={role}
+      />
+
+      {/* Main content */}
+      <div className={cn(
+        "flex-1 flex flex-col min-w-0 transition-all duration-300",
+        sidebarOpen ? "lg:pl-64" : "lg:pl-0"
+      )}>
+        {/* Header */}
+        <Header
+          onMenuClick={() => setSidebarOpen(true)}
+          user={user}
+        />
+
+        {/* Page content */}
+        <main className="flex-1 p-4 lg:p-6 overflow-auto">
+          <div className="max-w-7xl mx-auto">
+            {/* Breadcrumb */}
+            <Breadcrumb />
+
+            {/* Page content */}
+            {children || <Outlet />}
+          </div>
         </main>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
-import type { AuthTokens, LoginDto, RegisterDto, StudentRegistrationDto, StudentRegistrationResponse, ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto } from "@/types/api";
-import type { User, UserRole, UserStatus, Student, Teacher, Parent, School, AcademicYear, GradeLevel, Subject, Class, TimetableEntry, Message, Announcement, Notification, FeeStructure, Invoice, Payment, AssessmentType, Assessment, Grade, SearchResponse } from "@/types/api";
+import type { AuthTokens, LoginDto, RegisterDto, StudentRegistrationDto, StudentRegistrationResponse, ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, AcceptInvitationDto } from "@/types/api";
+import type { User, UserRole, UserStatus, Student, Teacher, Parent, School, AcademicYear, Semester, GradeLevel, Subject, Class, TimetableEntry, Message, Announcement, Notification, FeeStructure, Invoice, Payment, AssessmentType, Assessment, Grade, SearchResponse, Department, Stream, SubjectCombination, GradingPolicyVersion, PromotionPolicyVersion, TeacherAssignment } from "@/types/api";
 import type { DashboardOverview, TeacherDashboard, StudentDashboard, ParentDashboard } from "@/types/api";
 import type { AttendanceSummary, StudentAttendanceReport, ClassAttendanceReport, AttendanceTrends } from "@/types/api";
 import type { GradeSummary, StudentGradeReport, ClassGradeReport } from "@/types/api";
@@ -32,7 +32,24 @@ api.interceptors.request.use(
   }
 );
 
-// Response interceptor - extract data from response
+// Response interceptor - extract data from response and handle token refresh
+let isRefreshing = false;
+let failedQueue: Array<{
+  resolve: (value: unknown) => void;
+  reject: (reason: unknown) => void;
+}> = [];
+
+const processQueue = (error: unknown, token: string | null = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  failedQueue = [];
+};
+
 api.interceptors.response.use(
   (response) => {
     // Backend wraps responses in {success: true, data: {...}}
@@ -41,7 +58,69 @@ api.interceptors.response.use(
     }
     return response.data;
   },
-  (error: AxiosError) => {
+  async (error: AxiosError) => {
+    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+
+    // If error is 401 and we haven't retried yet
+    if (error.response?.status === 401 && !originalRequest._retry) {
+      // Skip refresh for auth endpoints to avoid infinite loops
+      const authEndpoints = ['/auth/login', '/auth/refresh', '/auth/forgot-password', '/auth/reset-password', '/auth/register', '/auth/verify-email', '/auth/accept-invitation'];
+      const isAuthEndpoint = authEndpoints.some((endpoint) => originalRequest.url?.includes(endpoint));
+
+      if (isAuthEndpoint) {
+        // Clear auth and redirect to login
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("user");
+        window.location.href = "/login";
+        return Promise.reject(error);
+      }
+
+      originalRequest._retry = true;
+
+      if (isRefreshing) {
+        // If already refreshing, queue this request
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        })
+          .then((token) => {
+            if (originalRequest.headers) {
+              originalRequest.headers.Authorization = `Bearer ${token}`;
+            }
+            return api(originalRequest);
+          })
+          .catch((err) => Promise.reject(err));
+      }
+
+      isRefreshing = true;
+
+      try {
+        // Try to refresh the token using the httpOnly cookie
+        const response = await api.post<AuthTokens>("/auth/refresh", {});
+        const { accessToken } = response.data || response;
+
+        if (accessToken) {
+          localStorage.setItem("accessToken", accessToken);
+          processQueue(null, accessToken);
+
+          // Retry original request with new token
+          if (originalRequest.headers) {
+            originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+          }
+          return api(originalRequest);
+        }
+        throw new Error("No access token in refresh response");
+      } catch (refreshError) {
+        processQueue(refreshError, null);
+        // Clear auth and redirect to login
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("user");
+        window.location.href = "/login";
+        return Promise.reject(refreshError);
+      } finally {
+        isRefreshing = false;
+      }
+    }
+
     return Promise.reject(error);
   }
 );
@@ -59,6 +138,8 @@ export const authApi = {
   forgotPassword: (data: ForgotPasswordDto): Promise<void> => api.post("/auth/forgot-password", data) as unknown as Promise<void>,
   resetPassword: (data: ResetPasswordDto): Promise<void> => api.post("/auth/reset-password", data) as unknown as Promise<void>,
   verifyEmail: (token: string): Promise<void> => api.get(`/auth/verify-email?token=${token}`) as unknown as Promise<void>,
+  acceptInvitation: (data: AcceptInvitationDto): Promise<{ message: string }> =>
+    api.post("/auth/accept-invitation", data) as unknown as Promise<{ message: string }>,
 };
 
 export const searchApi = {
@@ -103,7 +184,7 @@ export const usersApi = {
 
   // Students
   createStudent: (data: any): Promise<Student> => api.post("/users/students", data) as unknown as Promise<Student>,
-  getStudents: (params?: { skip?: number; take?: number; classId?: string; gradeLevelId?: string; search?: string }): Promise<PaginatedResponse<Student>> =>
+  getStudents: (params?: { skip?: number; take?: number; classId?: string; gradeLevelId?: string; search?: string; role?: string; status?: string }): Promise<PaginatedResponse<Student>> =>
     api.get("/users/students", { params }) as unknown as Promise<PaginatedResponse<Student>>,
   getStudentById: (id: string): Promise<Student> => api.get(`/users/students/${id}`) as unknown as Promise<Student>,
   updateStudent: (id: string, data: Partial<Student>): Promise<Student> => api.put(`/users/students/${id}`, data) as unknown as Promise<Student>,
@@ -153,6 +234,12 @@ export const academicApi = {
   updateAcademicYear: (id: string, data: Partial<AcademicYear>): Promise<AcademicYear> => api.put(`/academic/academic-years/${id}`, data) as unknown as Promise<AcademicYear>,
   deleteAcademicYear: (id: string): Promise<void> => api.delete(`/academic/academic-years/${id}`) as unknown as Promise<void>,
 
+  // Semesters
+  getSemesters: (academicYearId: string): Promise<Semester[]> => api.get(`/academic/academic-years/${academicYearId}/semesters`) as unknown as Promise<Semester[]>,
+  updateSemester: (id: string, data: Partial<Semester>): Promise<Semester> => api.put(`/academic/semesters/${id}`, data) as unknown as Promise<Semester>,
+  createSemester: (academicYearId: string, data: any): Promise<Semester> => api.post(`/academic/academic-years/${academicYearId}/semesters`, data) as unknown as Promise<Semester>,
+  deleteSemester: (id: string): Promise<void> => api.delete(`/academic/semesters/${id}`) as unknown as Promise<void>,
+
   // Grade Levels
   createGradeLevel: (schoolId: string, data: any): Promise<GradeLevel> => api.post(`/academic/schools/${schoolId}/grade-levels`, data) as unknown as Promise<GradeLevel>,
   getGradeLevels: (schoolId: string, params?: { skip?: number; take?: number }): Promise<PaginatedResponse<GradeLevel>> =>
@@ -199,6 +286,54 @@ export const academicApi = {
   getTeacherTimetable: (teacherId: string): Promise<TimetableEntry[]> => api.get(`/academic/teachers/${teacherId}/timetable`) as unknown as Promise<TimetableEntry[]>,
   updateTimetableEntry: (id: string, data: Partial<TimetableEntry>): Promise<TimetableEntry> => api.put(`/academic/timetable/${id}`, data) as unknown as Promise<TimetableEntry>,
   deleteTimetableEntry: (id: string): Promise<void> => api.delete(`/academic/timetable/${id}`) as unknown as Promise<void>,
+
+  // Departments
+  createDepartment: (schoolId: string, data: any): Promise<Department> => api.post(`/academic/schools/${schoolId}/departments`, data) as unknown as Promise<Department>,
+  getDepartments: (schoolId: string, params?: { skip?: number; take?: number }): Promise<PaginatedResponse<Department>> =>
+    api.get(`/academic/schools/${schoolId}/departments`, { params }) as unknown as Promise<PaginatedResponse<Department>>,
+  getDepartmentById: (id: string): Promise<Department> => api.get(`/academic/departments/${id}`) as unknown as Promise<Department>,
+  updateDepartment: (id: string, data: Partial<Department>): Promise<Department> => api.put(`/academic/departments/${id}`, data) as unknown as Promise<Department>,
+  deleteDepartment: (id: string): Promise<void> => api.delete(`/academic/departments/${id}`) as unknown as Promise<void>,
+
+  // Streams (Grade 11-12)
+  createStream: (schoolId: string, gradeLevelId: string, data: any): Promise<Stream> => api.post(`/academic/schools/${schoolId}/grade-levels/${gradeLevelId}/streams`, data) as unknown as Promise<Stream>,
+  getStreams: (gradeLevelId: string, params?: { skip?: number; take?: number }): Promise<PaginatedResponse<Stream>> =>
+    api.get(`/academic/grade-levels/${gradeLevelId}/streams`, { params }) as unknown as Promise<PaginatedResponse<Stream>>,
+  getStreamById: (id: string): Promise<Stream> => api.get(`/academic/streams/${id}`) as unknown as Promise<Stream>,
+  updateStream: (id: string, data: Partial<Stream>): Promise<Stream> => api.put(`/academic/streams/${id}`, data) as unknown as Promise<Stream>,
+  deleteStream: (id: string): Promise<void> => api.delete(`/academic/streams/${id}`) as unknown as Promise<void>,
+
+  // Subject Combinations (Stream Subjects)
+  addSubjectToStream: (streamId: string, data: { subjectId: string; isRequired?: boolean; order?: number }): Promise<SubjectCombination> =>
+    api.post(`/academic/streams/${streamId}/subjects`, data) as unknown as Promise<SubjectCombination>,
+  getStreamSubjects: (streamId: string): Promise<SubjectCombination[]> => api.get(`/academic/streams/${streamId}/subjects`) as unknown as Promise<SubjectCombination[]>,
+  updateSubjectCombination: (id: string, data: Partial<SubjectCombination>): Promise<SubjectCombination> => api.put(`/academic/subject-combinations/${id}`, data) as unknown as Promise<SubjectCombination>,
+  removeSubjectFromStream: (streamId: string, subjectId: string): Promise<void> => api.delete(`/academic/streams/${streamId}/subjects/${subjectId}`) as unknown as Promise<void>,
+
+  // Grading Policies
+  createGradingPolicy: (academicYearId: string, data: any): Promise<GradingPolicyVersion> => api.post(`/academic/academic-years/${academicYearId}/grading-policies`, data) as unknown as Promise<GradingPolicyVersion>,
+  updateGradingPolicy: (id: string, data: Partial<GradingPolicyVersion>): Promise<GradingPolicyVersion> => api.put(`/academic/grading-policies/${id}`, data) as unknown as Promise<GradingPolicyVersion>,
+  deleteGradingPolicy: (id: string): Promise<void> => api.delete(`/academic/grading-policies/${id}`) as unknown as Promise<void>,
+
+  // Promotion Policies
+  createPromotionPolicy: (academicYearId: string, data: any): Promise<PromotionPolicyVersion> => api.post(`/academic/academic-years/${academicYearId}/promotion-policies`, data) as unknown as Promise<PromotionPolicyVersion>,
+  updatePromotionPolicy: (id: string, data: Partial<PromotionPolicyVersion>): Promise<PromotionPolicyVersion> => api.put(`/academic/promotion-policies/${id}`, data) as unknown as Promise<PromotionPolicyVersion>,
+  deletePromotionPolicy: (id: string): Promise<void> => api.delete(`/academic/promotion-policies/${id}`) as unknown as Promise<void>,
+
+  // Teacher Assignments
+  createTeacherAssignment: (data: any): Promise<TeacherAssignment> => api.post("/academic/teacher-assignments", data) as unknown as Promise<TeacherAssignment>,
+  getTeacherAssignments: (params?: { skip?: number; take?: number; teacherId?: string; departmentId?: string; academicYearId?: string }): Promise<PaginatedResponse<TeacherAssignment>> =>
+    api.get("/academic/teacher-assignments", { params }) as unknown as Promise<PaginatedResponse<TeacherAssignment>>,
+  getTeacherAssignmentById: (id: string): Promise<TeacherAssignment> => api.get(`/academic/teacher-assignments/${id}`) as unknown as Promise<TeacherAssignment>,
+  updateTeacherAssignment: (id: string, data: Partial<TeacherAssignment>): Promise<TeacherAssignment> => api.put(`/academic/teacher-assignments/${id}`, data) as unknown as Promise<TeacherAssignment>,
+  deleteTeacherAssignment: (id: string): Promise<void> => api.delete(`/academic/teacher-assignments/${id}`) as unknown as Promise<void>,
+
+  // Student Stream Enrollments
+  enrollStudentInStream: (data: { studentId: string; streamId: string; academicYearId: string }): Promise<StudentStream> => api.post("/academic/student-streams", data) as unknown as Promise<StudentStream>,
+  getStudentStreamEnrollments: (params?: { skip?: number; take?: number; studentId?: string; streamId?: string; academicYearId?: string }): Promise<PaginatedResponse<StudentStream>> =>
+    api.get("/academic/student-streams", { params }) as unknown as Promise<PaginatedResponse<StudentStream>>,
+  updateStudentStreamEnrollment: (id: string, data: Partial<StudentStream>): Promise<StudentStream> => api.put(`/academic/student-streams/${id}`, data) as unknown as Promise<StudentStream>,
+  deleteStudentStreamEnrollment: (id: string): Promise<void> => api.delete(`/academic/student-streams/${id}`) as unknown as Promise<void>,
 
   // Bulk
   bulkCreateClasses: (classes: any[]): Promise<void> => api.post("/academic/classes/bulk", classes) as unknown as Promise<void>,

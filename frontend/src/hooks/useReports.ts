@@ -13,8 +13,6 @@ import type {
   GradeSummary,
   StudentGradeReport,
   ClassGradeReport,
-  FinanceDashboard,
-  FeeCollectionReport,
   EnrollmentReport,
   TeacherWorkloadReport,
 } from "@/types/api";
@@ -36,9 +34,6 @@ export const reportsKeys = {
   gradeSummary: (params: Record<string, any>) => [...reportsKeys.grades(), "summary", params] as const,
   studentGrades: (studentId: string, params: Record<string, any>) => [...reportsKeys.grades(), "student", studentId, params] as const,
   classGrades: (classId: string, params: Record<string, any>) => [...reportsKeys.grades(), "class", classId, params] as const,
-  finance: () => [...reportsKeys.all, "finance"] as const,
-  financeDashboard: (params: Record<string, any>) => [...reportsKeys.finance(), "dashboard", params] as const,
-  feeCollection: (params: Record<string, any>) => [...reportsKeys.finance(), "fee-collection", params] as const,
   enrollment: () => [...reportsKeys.all, "enrollment"] as const,
   enrollmentReport: (params: Record<string, any>) => [...reportsKeys.enrollment(), params] as const,
   teacherWorkload: (params: Record<string, any>) => [...reportsKeys.all, "teacher-workload", params] as const,
@@ -190,37 +185,6 @@ export const useClassGradeReport = (
 };
 
 // ============================================
-// FINANCE REPORTS
-// ============================================
-
-export const useFinanceDashboard = (params?: {
-  schoolId?: string;
-  academicYearId?: string;
-  dateFrom?: string;
-  dateTo?: string;
-}) => {
-  return useQuery<FinanceDashboard>({
-    queryKey: reportsKeys.financeDashboard(params || {}),
-    queryFn: () => reportsApi.getFinanceDashboard(params),
-    staleTime: 2 * 60 * 1000,
-  });
-};
-
-export const useFeeCollectionReport = (params?: {
-  schoolId?: string;
-  academicYearId?: string;
-  feeStructureId?: string;
-  dateFrom?: string;
-  dateTo?: string;
-}) => {
-  return useQuery<FeeCollectionReport>({
-    queryKey: reportsKeys.feeCollection(params || {}),
-    queryFn: () => reportsApi.getFeeCollectionReport(params),
-    staleTime: 2 * 60 * 1000,
-  });
-};
-
-// ============================================
 // ENROLLMENT REPORTS
 // ============================================
 
@@ -275,23 +239,6 @@ export const useExportGrades = () => {
       const link = document.createElement("a");
       link.href = url;
       link.setAttribute("download", `grades-report-${new Date().toISOString().split("T")[0]}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-    },
-  });
-};
-
-export const useExportFinance = () => {
-  return useMutation({
-    mutationFn: (params?: { schoolId?: string; academicYearId?: string; feeStructureId?: string; dateFrom?: string; dateTo?: string }) =>
-      reportsApi.exportFinance(params),
-    onSuccess: (blob) => {
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute("download", `finance-report-${new Date().toISOString().split("T")[0]}.csv`);
       document.body.appendChild(link);
       link.click();
       link.remove();

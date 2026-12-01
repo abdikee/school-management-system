@@ -27,7 +27,7 @@ describe('PermissionsGuard', () => {
       { permission: { key: 'user.manage' } },
     ]);
 
-    await expect(guard.canActivate(context(UserRole.ADMIN))).resolves.toBe(true);
+    await expect(guard.canActivate(context(UserRole.SUPER_ADMIN))).resolves.toBe(true);
   });
 
   it('denies a role missing a required permission', async () => {

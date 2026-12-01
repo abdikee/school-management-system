@@ -39,7 +39,7 @@ async function main() {
     'finance.payment.record',
   ]);
   const rolePermissionKeys: Record<UserRole, Set<string>> = {
-    ADMIN: adminPermissionKeys,
+    SUPER_ADMIN: adminPermissionKeys,
     TEACHER: teacherPermissionKeys,
     STUDENT: new Set(),
     PARENT: new Set(),
@@ -80,7 +80,7 @@ async function main() {
       passwordHash: hashedPassword,
       firstName: 'Admin',
       lastName: 'User',
-      role: UserRole.ADMIN,
+      role: UserRole.SUPER_ADMIN,
       status: UserStatus.ACTIVE,
       emailVerified: true,
     },

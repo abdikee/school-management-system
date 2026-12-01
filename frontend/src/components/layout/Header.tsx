@@ -1,99 +1,247 @@
-import { FormEvent, useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { Bell, ChevronDown, LogOut, Menu, Search, UserRound } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
-import { Button } from "@/components/ui/button";
-import { useLogout } from "@/hooks/useAuth";
+import { ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
+import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/context/AuthContext";
+import {
+  Menu,
+  Bell,
+  User,
+  LogOut,
+  Settings,
+  ChevronDown,
+  Moon,
+  Sun,
+  Search,
+  HelpCircle,
+  Shield,
+} from "lucide-react";
+import { useState, useRef, useEffect } from "react";
 
 interface HeaderProps {
   onMenuClick: () => void;
+  user: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    role: string;
+    avatar?: string;
+  } | null;
 }
 
-const titles: Record<string, string> = {
-  "/dashboard": "Overview",
-  "/admin/dashboard": "Overview",
-  "/admin/users": "People",
-  "/admin/academic": "Academics",
-  "/admin/attendance": "Attendance",
-  "/admin/grades": "Grades",
-  "/admin/finance": "Finance",
-  "/admin/communication": "Messages",
-  "/admin/reports": "Reports",
-  "/admin/oversight": "Principal view",
-  "/teacher/classes": "Classes",
-  "/student/schedule": "Schedule",
-  "/student/communication": "Messages",
-  "/settings": "Settings",
-  "/profile": "Profile",
-  "/notifications": "Notifications",
-  "/search": "Search",
-  "/cashier/dashboard": "Cashier desk",
-  "/cashier/payments": "Payments",
-};
-
-export function Header({ onMenuClick }: HeaderProps) {
-  const location = useLocation();
+export function Header({ onMenuClick, user }: HeaderProps) {
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const { mutate: logout, isPending } = useLogout();
-  const [search, setSearch] = useState("");
-  const title = titles[location.pathname] || "Workspace";
+  const { clearAuth } = useAuthStore();
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const notificationsRef = useRef<HTMLDivElement>(null);
 
+  // Handle clicks outside dropdowns
   useEffect(() => {
-    setSearch(new URLSearchParams(location.search).get("q") ?? "");
-  }, [location.search]);
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setUserMenuOpen(false);
+      }
+      if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
+        setNotificationsOpen(false);
+      }
+    };
 
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const query = search.trim();
-    if (query.length >= 2) navigate(`/search?q=${encodeURIComponent(query)}`);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleLogout = () => {
+    clearAuth();
+    navigate("/login");
   };
 
+  const getRoleLabel = (role: string) => {
+    const labels: Record<string, string> = {
+      SUPER_ADMIN: "Super Administrator",
+      ADMIN: "Administrator",
+      PRINCIPAL: "Principal",
+      VICE_PRINCIPAL: "Vice Principal",
+      ACADEMIC_DIRECTOR: "Academic Director",
+      REGISTRAR: "Registrar",
+      EXAM_COORDINATOR: "Examination Coordinator",
+      DEPARTMENT_HEAD: "Department Head",
+      TEACHER: "Teacher",
+      HOMEROOM_TEACHER: "Homeroom Teacher",
+      ACCOUNTANT: "Accountant",
+      CASHIER: "Cashier",
+      HR_OFFICER: "HR Officer",
+      LIBRARIAN: "Librarian",
+      GUIDANCE_COUNSELOR: "Guidance Counselor",
+      STUDENT: "Student",
+      PARENT: "Parent/Guardian",
+    };
+    return labels[role] || role;
+  };
+
+  const initials = user
+    ? `${user.firstName?.[0] || ""}${user.lastName?.[0] || ""}`.toUpperCase()
+    : "U";
+
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-[#f8faf9]/90 backdrop-blur-xl">
-      <div className="flex min-h-20 items-center justify-between gap-4 px-4 sm:px-8 lg:px-10">
-        <div className="flex min-w-0 items-center gap-4">
-          <Button variant="ghost" size="icon" className="rounded-xl text-slate-600 lg:hidden" onClick={onMenuClick} aria-label="Open menu">
-            <Menu className="h-5 w-5" />
-          </Button>
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">
-              <span className="hidden sm:inline">Greenfield School</span>
-              <span className="hidden text-slate-300 sm:inline">/</span>
-              <span>Workspace</span>
-            </div>
-            <h1 className="mt-1 truncate text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">{title}</h1>
-          </div>
+    <header
+      className={cn(
+        "sticky top-0 z-30 h-16 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-4 lg:px-6"
+      )}
+      role="banner"
+    >
+      {/* Left side - Menu button and search */}
+      <div className="flex items-center gap-4">
+        <button
+          onClick={onMenuClick}
+          className="lg:hidden p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+          aria-label="Open menu"
+        >
+          <Menu className="h-6 w-6" />
+        </button>
+
+        {/* Search - hidden on mobile */}
+        <div className="hidden md:block relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Search students, staff, classes..."
+            className="w-64 pl-10 pr-4 py-2 text-sm bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
+            aria-label="Global search"
+          />
         </div>
-        <div className="flex items-center gap-2 sm:gap-4">
-          <form onSubmit={submitSearch} className="hidden items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-sm text-slate-400 shadow-sm md:flex">
-            <Search className="h-4 w-4" />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="w-36 bg-transparent outline-none placeholder:text-slate-400"
-              placeholder="Search workspace"
-              aria-label="Search workspace"
-            />
-            <kbd className="ml-4 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-400">⌘ K</kbd>
-          </form>
-          <button className="relative rounded-2xl p-2.5 text-slate-500 transition hover:bg-emerald-50 hover:text-emerald-700" onClick={() => navigate("/notifications")} aria-label="Notifications">
+      </div>
+
+      {/* Right side - Notifications, Theme, User menu */}
+      <div className="flex items-center gap-2">
+        {/* Notifications */}
+        <div className="relative" ref={notificationsRef}>
+          <button
+            onClick={() => setNotificationsOpen(!notificationsOpen)}
+            className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 relative"
+            aria-label="Notifications"
+            aria-expanded={notificationsOpen}
+            aria-haspopup="true"
+          >
             <Bell className="h-5 w-5" />
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-[#f8faf9] bg-amber-500" />
+            <span className="absolute top-1 right-1 h-2 w-2 bg-red-500 rounded-full" aria-hidden="true" />
           </button>
-          <div className="hidden h-8 w-px bg-slate-200 sm:block" />
-          <button className="flex items-center gap-3 rounded-2xl p-1.5 text-left transition hover:bg-white" onClick={() => navigate("/profile")} aria-label="Open profile">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 font-semibold text-emerald-800 ring-4 ring-white">
-              {user?.firstName?.[0]}{user?.lastName?.[0]}
+
+          {notificationsOpen && (
+            <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-50">
+              <div className="px-4 py-2 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
+                <h3 className="font-semibold text-gray-900 dark:text-white">Notifications</h3>
+                <button className="text-sm text-green-600 hover:text-green-700">Mark all read</button>
+              </div>
+              <div className="max-h-96 overflow-y-auto">
+                <div className="px-4 py-6 text-center text-gray-500 dark:text-gray-400">
+                  No new notifications
+                </div>
+              </div>
+              <div className="px-4 py-2 border-t border-gray-200 dark:border-gray-700">
+                <a href="/notifications" className="text-sm text-green-600 hover:text-green-700 block text-center">
+                  View all notifications
+                </a>
+              </div>
             </div>
-            <div className="hidden min-w-0 sm:block">
-              <p className="max-w-28 truncate text-sm font-semibold text-slate-800">{user?.firstName} {user?.lastName}</p>
-              <p className="flex items-center gap-1 text-xs capitalize text-slate-500"><UserRound className="h-3 w-3" />{user?.role?.toLowerCase()}<ChevronDown className="ml-1 h-3 w-3" /></p>
+          )}
+        </div>
+
+        {/* Theme toggle */}
+        <button
+          onClick={() => {
+            setDarkMode(!darkMode);
+            document.documentElement.classList.toggle("dark");
+            localStorage.setItem("darkMode", String(!darkMode));
+          }}
+          className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+          aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+        </button>
+
+        {/* User menu */}
+        <div className="relative" ref={userMenuRef}>
+          <button
+            onClick={() => setUserMenuOpen(!userMenuOpen)}
+            className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"
+            aria-label="User menu"
+            aria-expanded={userMenuOpen}
+            aria-haspopup="true"
+          >
+            <div className="h-8 w-8 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
+              {user?.avatar ? (
+                <img src={user.avatar} alt="" className="h-8 w-8 rounded-full" />
+              ) : (
+                <span className="text-sm font-medium text-green-700 dark:text-green-300">
+                  {initials}
+                </span>
+              )}
             </div>
+            <div className="hidden md:block text-left">
+              <p className="text-sm font-medium text-gray-900 dark:text-white">
+                {user?.firstName} {user?.lastName}
+              </p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {getRoleLabel(user?.role || "")}
+              </p>
+            </div>
+            <ChevronDown className="h-4 w-4 text-gray-500" aria-hidden="true" />
           </button>
-          <Button variant="ghost" size="icon" className="rounded-xl text-slate-500 hover:bg-rose-50 hover:text-rose-600" onClick={() => logout()} disabled={isPending} aria-label="Log out">
-            <LogOut className="h-4 w-4" />
-          </Button>
+
+          {userMenuOpen && (
+            <div
+              className="absolute right-0 mt-2 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-50 animate-slide-down"
+              role="menu"
+            >
+              <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+                <p className="text-sm font-medium text-gray-900 dark:text-white">
+                  {user?.firstName} {user?.lastName}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {user?.email}
+                </p>
+                <p className="text-xs text-green-600 dark:text-green-400 mt-1">
+                  {getRoleLabel(user?.role || "")}
+                </p>
+              </div>
+              <a
+                href="/profile"
+                className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                role="menuitem"
+              >
+                <User className="h-4 w-4" aria-hidden="true" />
+                Profile
+              </a>
+              <a
+                href="/settings"
+                className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                role="menuitem"
+              >
+                <Settings className="h-4 w-4" aria-hidden="true" />
+                Settings
+              </a>
+              <a
+                href="/help"
+                className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                role="menuitem"
+              >
+                <HelpCircle className="h-4 w-4" aria-hidden="true" />
+                Help & Support
+              </a>
+              <div className="border-t border-gray-200 dark:border-gray-700 my-2" />
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-2 w-full px-4 py-2 text-sm text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+                role="menuitem"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Sign out
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>
