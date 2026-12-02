@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { academicApi } from "@/services/api";
-import type { School, AcademicYear, GradeLevel, Subject, Class, TimetableEntry, Semester, Department, Stream, GradingPolicyVersion, PromotionPolicyVersion } from "@/types/api";
+import type { School, AcademicYear, GradeLevel, Subject, Class, TimetableEntry, Semester, Department, Stream, GradingPolicyVersion, PromotionPolicyVersion, TeacherAssignment, Period, Classroom } from "@/types/api";
 
 // Query keys
 export const academicKeys = {
@@ -17,8 +17,17 @@ export const academicKeys = {
   classes: () => [...academicKeys.all, "classes"] as const,
   class: (id: string) => [...academicKeys.all, "class", id] as const,
   classSubjects: (classId: string) => [...academicKeys.all, "class-subjects", classId] as const,
-  timetable: (classId: string) => [...academicKeys.all, "timetable", classId] as const,
-  teacherTimetable: (teacherId: string) => [...academicKeys.all, "teacher-timetable", teacherId] as const,
+  timetable: (classId: string, timetableId?: string) => [...academicKeys.all, "timetable", classId, timetableId] as const,
+  teacherTimetable: (teacherId: string, timetableId?: string) => [...academicKeys.all, "teacher-timetable", teacherId, timetableId] as const,
+  schoolDays: (schoolId: string) => [...academicKeys.all, "school-days", schoolId] as const,
+  periods: (schoolId: string) => [...academicKeys.all, "periods", schoolId] as const,
+  classrooms: (schoolId: string) => [...academicKeys.all, "classrooms", schoolId] as const,
+  timetables: (filters?: { schoolId?: string; academicYearId?: string; semesterId?: string; status?: string }) =>
+    [...academicKeys.all, "timetables", filters] as const,
+  teacherAssignments: (filters?: { teacherId?: string; departmentId?: string; academicYearId?: string; status?: string }) =>
+    ["academic", "teacher-assignments", filters] as const,
+  teacherAssignment: (id: string) => ["academic", "teacher-assignment", id] as const,
+  teacherAssignmentHistory: (id: string) => ["academic", "teacher-assignment-history", id] as const,
 };
 
 // ============================================
@@ -379,19 +388,19 @@ export const useRemoveSubjectFromClass = () => {
 // TIMETABLE QUERIES & MUTATIONS
 // ============================================
 
-export const useAcademicTimetable = (classId: string) => {
+export const useAcademicTimetable = (classId: string, timetableId?: string) => {
   return useQuery({
-    queryKey: academicKeys.timetable(classId),
-    queryFn: () => academicApi.getTimetable(classId),
+    queryKey: academicKeys.timetable(classId, timetableId),
+    queryFn: () => academicApi.getTimetable(timetableId ? { classId, timetableId } : classId),
     enabled: !!classId,
     staleTime: 2 * 60 * 1000,
   });
 };
 
-export const useAcademicTeacherTimetable = (teacherId: string) => {
+export const useAcademicTeacherTimetable = (teacherId: string, timetableId?: string) => {
   return useQuery({
-    queryKey: academicKeys.teacherTimetable(teacherId),
-    queryFn: () => academicApi.getTeacherTimetable(teacherId),
+    queryKey: academicKeys.teacherTimetable(teacherId, timetableId),
+    queryFn: () => academicApi.getTeacherTimetable(teacherId, timetableId),
     enabled: !!teacherId,
     staleTime: 2 * 60 * 1000,
   });
@@ -404,13 +413,123 @@ export const useAcademicCreateTimetableEntry = () => {
     mutationFn: ({ classId, data }: { classId: string; data: {
       subjectId: string;
       teacherId?: string;
+      timetableId?: string;
+      periodId?: string;
+      classroomId?: string;
       dayOfWeek: number;
       startTime: string;
       endTime: string;
       room?: string;
+      semesterId?: string;
     } }) => academicApi.createTimetableEntry(classId, data),
-    onSuccess: (_, { classId }) => {
-      queryClient.invalidateQueries({ queryKey: academicKeys.timetable(classId) });
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: academicKeys.all });
+    },
+  });
+};
+
+export const useSchoolDays = (schoolId: string) => {
+  return useQuery({
+    queryKey: academicKeys.schoolDays(schoolId),
+    queryFn: () => academicApi.getSchoolDays(schoolId),
+    enabled: !!schoolId,
+  });
+};
+
+export const useUpsertSchoolDays = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ schoolId, days }: { schoolId: string; days: Array<{ dayOfWeek: number; name: string; isActive: boolean; order?: number }> }) =>
+      academicApi.upsertSchoolDays(schoolId, days),
+    onSuccess: (_, { schoolId }) => {
+      queryClient.invalidateQueries({ queryKey: academicKeys.schoolDays(schoolId) });
+    },
+  });
+};
+
+export const usePeriods = (schoolId: string) => {
+  return useQuery({
+    queryKey: academicKeys.periods(schoolId),
+    queryFn: () => academicApi.getPeriods(schoolId),
+    enabled: !!schoolId,
+  });
+};
+
+export const useCreatePeriod = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ schoolId, data }: { schoolId: string; data: Partial<Period> }) =>
+      academicApi.createPeriod(schoolId, data),
+    onSuccess: (_, { schoolId }) => {
+      queryClient.invalidateQueries({ queryKey: academicKeys.periods(schoolId) });
+    },
+  });
+};
+
+export const useDeletePeriod = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => academicApi.deletePeriod(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: academicKeys.all });
+    },
+  });
+};
+
+export const useClassrooms = (schoolId: string) => {
+  return useQuery({
+    queryKey: academicKeys.classrooms(schoolId),
+    queryFn: () => academicApi.getClassrooms(schoolId),
+    enabled: !!schoolId,
+  });
+};
+
+export const useCreateClassroom = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ schoolId, data }: { schoolId: string; data: Partial<Classroom> }) =>
+      academicApi.createClassroom(schoolId, data),
+    onSuccess: (_, { schoolId }) => {
+      queryClient.invalidateQueries({ queryKey: academicKeys.classrooms(schoolId) });
+    },
+  });
+};
+
+export const useDeleteClassroom = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => academicApi.deleteClassroom(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: academicKeys.all });
+    },
+  });
+};
+
+export const useTimetables = (params?: { schoolId?: string; academicYearId?: string; semesterId?: string; status?: string }) => {
+  return useQuery({
+    queryKey: academicKeys.timetables(params),
+    queryFn: () => academicApi.getTimetables(params),
+    enabled: !!(params?.schoolId || params?.academicYearId),
+  });
+};
+
+export const useCreateTimetable = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { schoolId: string; academicYearId: string; semesterId?: string; name: string; notes?: string; cloneFromTimetableId?: string }) =>
+      academicApi.createTimetable(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: academicKeys.all });
+    },
+  });
+};
+
+export const usePublishTimetable = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => academicApi.publishTimetable(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: academicKeys.all });
     },
   });
 };
@@ -783,6 +902,112 @@ export const useDeletePromotionPolicy = () => {
     mutationFn: (id: string) => academicApi.deletePromotionPolicy(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: promotionPolicyKeys.all("") });
+    },
+  });
+};
+
+// ============================================
+// TEACHER ASSIGNMENT QUERIES & MUTATIONS
+// ============================================
+
+export const useTeacherAssignments = (params?: { skip?: number; take?: number; teacherId?: string; departmentId?: string; academicYearId?: string; status?: string }) => {
+  return useQuery({
+    queryKey: academicKeys.teacherAssignments(params),
+    queryFn: () => academicApi.getTeacherAssignments(params),
+    staleTime: 2 * 60 * 1000,
+  });
+};
+
+export const useTeacherAssignment = (id: string) => {
+  return useQuery({
+    queryKey: academicKeys.teacherAssignment(id),
+    queryFn: () => academicApi.getTeacherAssignmentById(id),
+    enabled: !!id,
+    staleTime: 2 * 60 * 1000,
+  });
+};
+
+export const useTeacherAssignmentHistory = (id: string) => {
+  return useQuery({
+    queryKey: academicKeys.teacherAssignmentHistory(id),
+    queryFn: () => academicApi.getTeacherAssignmentHistory(id),
+    enabled: !!id,
+  });
+};
+
+export const useCreateTeacherAssignment = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: Partial<TeacherAssignment>) => academicApi.createTeacherAssignment(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["academic", "teacher-assignments"] });
+    },
+  });
+};
+
+export const useUpdateTeacherAssignment = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<TeacherAssignment> }) => academicApi.updateTeacherAssignment(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["academic", "teacher-assignments"] });
+    },
+  });
+};
+
+export const useDeleteTeacherAssignment = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => academicApi.deleteTeacherAssignment(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["academic", "teacher-assignments"] });
+    },
+  });
+};
+
+export const useProposeTeacherAssignment = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, notes }: { id: string; notes?: string }) =>
+      academicApi.proposeTeacherAssignment(id, notes),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["academic", "teacher-assignments"] });
+    },
+  });
+};
+
+export const useApproveTeacherAssignment = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, notes }: { id: string; notes?: string }) =>
+      academicApi.approveTeacherAssignment(id, notes),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["academic", "teacher-assignments"] });
+    },
+  });
+};
+
+export const useRejectTeacherAssignment = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      academicApi.rejectTeacherAssignment(id, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["academic", "teacher-assignments"] });
+    },
+  });
+};
+
+export const usePublishTeacherAssignment = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, notes }: { id: string; notes?: string }) =>
+      academicApi.publishTeacherAssignment(id, notes),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["academic", "teacher-assignments"] });
     },
   });
 };

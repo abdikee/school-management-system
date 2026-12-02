@@ -81,7 +81,10 @@ export interface AcademicYear {
 export interface GradeLevel {
   id: string;
   name: string;
+  code?: string;
+  description?: string;
   order: number;
+  isActive?: boolean;
   schoolId: string;
   createdAt: string;
   updatedAt: string;
@@ -95,6 +98,7 @@ export interface Subject {
   gradeLevelId: string;
   departmentId?: string;
   isCore: boolean;
+  isActive?: boolean;
   category: "CORE" | "ELECTIVE";
   credits: number;
   color?: string;
@@ -111,7 +115,9 @@ export interface Department {
   description?: string;
   schoolId: string;
   headId?: string;
+  headName?: string;
   head?: Teacher;
+  isActive: boolean;
   createdAt: string;
   updatedAt: string;
   _count?: {
@@ -184,13 +190,41 @@ export interface PromotionPolicyVersion {
   createdAt: string;
 }
 
+export type AssignmentWorkflowStatus = "DRAFT" | "PROPOSED" | "APPROVED" | "REJECTED" | "PUBLISHED";
+
+export interface TeacherAssignmentHistory {
+  id: string;
+  assignmentId: string;
+  previousStatus?: AssignmentWorkflowStatus;
+  newStatus: AssignmentWorkflowStatus;
+  changedById?: string;
+  reason?: string;
+  snapshot?: Record<string, any>;
+  createdAt: string;
+}
+
 export interface TeacherAssignment {
   id: string;
   teacherId: string;
   departmentId: string;
   subjectId?: string;
+  classId?: string;
+  semesterId?: string;
   academicYearId: string;
   isActive: boolean;
+  status?: AssignmentWorkflowStatus;
+  proposedById?: string;
+  proposedAt?: string;
+  approvedById?: string;
+  approvedAt?: string;
+  rejectedById?: string;
+  rejectedAt?: string;
+  rejectionReason?: string;
+  publishedById?: string;
+  publishedAt?: string;
+  notes?: string;
+  isHomeroom?: boolean;
+  hoursPerWeek?: number;
   assignedAt: string;
   createdAt: string;
   updatedAt: string;
@@ -198,6 +232,7 @@ export interface TeacherAssignment {
   department?: Department;
   subject?: Subject;
   academicYear?: AcademicYear;
+  history?: TeacherAssignmentHistory[];
 }
 
 export interface Class {
@@ -208,6 +243,9 @@ export interface Class {
   homeroomTeacherId?: string;
   capacity: number;
   room?: string;
+  streamId?: string;
+  streamName?: string;
+  isActive?: boolean;
   createdAt: string;
   updatedAt: string;
   gradeLevel?: GradeLevel;
@@ -221,6 +259,9 @@ export interface Class {
   };
 }
 
+export type EmployeeStatus = "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED" | "RETIRED";
+export type EmploymentType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "VOLUNTEER" | "SUBSTITUTE";
+
 export interface Teacher {
   id: string;
   userId: string;
@@ -228,6 +269,9 @@ export interface Teacher {
   employeeId: string;
   hireDate: string;
   qualification?: string;
+  specialization?: string;
+  employmentStatus?: EmployeeStatus;
+  employmentType?: EmploymentType;
   bio?: string;
   createdAt: string;
   updatedAt: string;
@@ -417,21 +461,88 @@ export interface Payment {
   status?: string;
 }
 
+export type ClassroomType = "CLASSROOM" | "LAB" | "COMPUTER_LAB" | "LIBRARY" | "HALL" | "GYM" | "OTHER";
+export type TimetableStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
+
+export interface SchoolDayConfig {
+  id: string;
+  schoolId: string;
+  dayOfWeek: number;
+  name: string;
+  isActive: boolean;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Period {
+  id: string;
+  schoolId: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  order: number;
+  isBreak: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Classroom {
+  id: string;
+  schoolId: string;
+  name: string;
+  code: string;
+  building?: string;
+  floor?: string;
+  capacity?: number;
+  type: ClassroomType;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Timetable {
+  id: string;
+  schoolId: string;
+  academicYearId: string;
+  semesterId?: string;
+  version: number;
+  name: string;
+  status: TimetableStatus;
+  publishedAt?: string;
+  publishedById?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+  academicYear?: AcademicYear;
+  semester?: Semester;
+  entries?: TimetableEntry[];
+  _count?: { entries: number };
+}
+
 export interface TimetableEntry {
   id: string;
+  timetableId?: string;
   classId: string;
   subjectId: string;
   teacherId?: string;
+  periodId?: string;
+  classroomId?: string;
   dayOfWeek: number;
   startTime: string;
   endTime: string;
   room?: string;
+  semesterId?: string;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
   subject?: Subject;
   teacher?: Teacher;
   class?: Class;
+  period?: Period;
+  classroom?: Classroom;
+  timetable?: Timetable;
 }
 
 export interface Message {
@@ -828,4 +939,380 @@ export interface TeacherWorkloadReport {
     subjectsCount: number;
     studentsCount: number;
   }>;
+}
+// ============================================
+// ADMISSION TYPES
+// ============================================
+export type AdmissionStatus =
+  | "DRAFT"
+  | "SUBMITTED"
+  | "UNDER_REVIEW"
+  | "CORRECTION_REQUESTED"
+  | "APPROVED"
+  | "REJECTED"
+  | "WAITLISTED"
+  | "CANCELLED";
+
+export interface AdmissionParent {
+  id: string;
+  applicationId: string;
+  firstName: string;
+  lastName: string;
+  relationship: string;
+  phone: string;
+  email?: string;
+  occupation?: string;
+  address?: string;
+  isPrimary: boolean;
+  isVerified: boolean;
+  verifiedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdmissionDocument {
+  id: string;
+  applicationId: string;
+  documentType: string;
+  fileName: string;
+  fileUrl: string;
+  fileSize: number;
+  mimeType: string;
+  isVerified: boolean;
+  verifiedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdmissionEmergencyContact {
+  id: string;
+  applicationId: string;
+  firstName: string;
+  lastName: string;
+  relationship: string;
+  phone: string;
+  email?: string;
+  address?: string;
+  isPrimary: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdmissionApplication {
+  id: string;
+  applicationNo: string;
+  academicYearId: string;
+  gradeLevelId: string;
+  studentId?: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  gender: Gender;
+  previousSchool?: string;
+  previousGrade?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  status: AdmissionStatus;
+  submittedAt?: string;
+  reviewedAt?: string;
+  reviewedById?: string;
+  reviewNotes?: string;
+  rejectionReason?: string;
+  waitlistPosition?: number;
+  createdAt: string;
+  updatedAt: string;
+  gradeLevel?: GradeLevel;
+  academicYear?: AcademicYear;
+  parentRelations?: AdmissionParent[];
+  documents?: AdmissionDocument[];
+  emergencyContacts?: AdmissionEmergencyContact[];
+  reviewedBy?: { id: string; firstName: string; lastName: string };
+}
+
+// ============================================
+// ENROLLMENT HISTORY TYPES
+// ============================================
+export type EnrollmentStatus = "ACTIVE" | "TRANSFERRED" | "WITHDRAWN" | "GRADUATED" | "REPEATING" | "COMPLETED";
+
+export interface EnrollmentHistory {
+  id: string;
+  studentId: string;
+  academicYearId: string;
+  gradeLevelId: string;
+  classId?: string;
+  streamId?: string;
+  status: EnrollmentStatus;
+  enrolledAt: string;
+  exitedAt?: string;
+  exitReason?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  student?: Student;
+  academicYear?: AcademicYear;
+  gradeLevel?: GradeLevel;
+  class?: Class;
+}
+
+// ============================================
+// TRANSFER & WITHDRAWAL TYPES
+// ============================================
+export type TransferStatus = "REQUESTED" | "APPROVED" | "REJECTED" | "COMPLETED" | "CANCELLED";
+export type WithdrawalStatus = "REQUESTED" | "APPROVED" | "REJECTED" | "COMPLETED" | "CANCELLED";
+
+export interface TransferRequest {
+  id: string;
+  studentId: string;
+  fromClassId: string;
+  toClassId: string;
+  academicYearId: string;
+  reason: string;
+  requestedById: string;
+  status: TransferStatus;
+  approvedById?: string;
+  approvedAt?: string;
+  completedAt?: string;
+  rejectionReason?: string;
+  createdAt: string;
+  updatedAt: string;
+  student?: Student;
+  fromClass?: Class;
+  toClass?: Class;
+  academicYear?: AcademicYear;
+  requestedBy?: { id: string; firstName: string; lastName: string };
+  approvedBy?: { id: string; firstName: string; lastName: string };
+}
+
+export interface WithdrawalRequest {
+  id: string;
+  studentId: string;
+  academicYearId: string;
+  reason: string;
+  requestedById: string;
+  status: WithdrawalStatus;
+  approvedById?: string;
+  approvedAt?: string;
+  completedAt?: string;
+  effectiveDate: string;
+  refundRequired: boolean;
+  refundAmount?: number;
+  rejectionReason?: string;
+  createdAt: string;
+  updatedAt: string;
+  student?: Student;
+  academicYear?: AcademicYear;
+  requestedBy?: { id: string; firstName: string; lastName: string };
+  approvedBy?: { id: string; firstName: string; lastName: string };
+}
+
+// ============================================
+// GUARDIAN LINK TYPE
+// ============================================
+export interface GuardianLink {
+  id: string;
+  parentId: string;
+  studentId: string;
+  relationship: string;
+  isPrimary: boolean;
+  isVerified: boolean;
+  verifiedAt?: string;
+  verifiedById?: string;
+  verificationNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+  parent?: Parent;
+  student?: Student;
+}
+
+// ============================================
+// EXAMINATION TYPES
+// ============================================
+export type ExaminationStatus = "DRAFT" | "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED" | "ARCHIVED";
+export type ExaminationType = "MIDTERM" | "FINAL" | "PRACTICAL" | "MAKEUP" | "EXTERNAL";
+// Exam attendance status (matches backend MarkEntryStatus)
+export type ExamAttendanceStatus = "PRESENT" | "ABSENT" | "EXEMPT" | "INCOMPLETE";
+// Mark workflow status (matches backend MarkStatus)
+export type MarkStatus = "DRAFT" | "SUBMITTED" | "RETURNED" | "APPROVED" | "PUBLISHED" | "CORRECTED";
+
+export interface Examination {
+  id: string;
+  name: string;
+  code: string;
+  type: ExaminationType;
+  academicYearId: string;
+  semesterId: string;
+  gradeLevelId?: string;
+  streamId?: string;
+  startDate: string;
+  endDate: string;
+  description?: string;
+  instructions?: string;
+  status: ExaminationStatus;
+  createdById: string;
+  createdAt: string;
+  updatedAt: string;
+  academicYear?: AcademicYear;
+  semester?: Semester;
+  gradeLevel?: GradeLevel;
+  stream?: Stream;
+  createdBy?: User;
+  schedules?: ExamSchedule[];
+  attendances?: ExamAttendance[];
+}
+
+export interface ExamSchedule {
+  id: string;
+  examinationId: string;
+  classSubjectId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  room?: string;
+  invigilatorId?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+  examination?: Examination;
+  classSubject?: ClassSubject;
+  invigilator?: User;
+}
+
+export interface ClassSubject {
+  id: string;
+  classId: string;
+  subjectId: string;
+  teacherId?: string;
+  academicYearId: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  class?: Class;
+  subject?: Subject;
+  teacher?: Teacher;
+}
+
+export interface ExamAttendance {
+  id: string;
+  examinationId: string;
+  studentId: string;
+  classSubjectId: string;
+  scheduleId: string;
+  status: ExamAttendanceStatus;
+  checkInTime?: string;
+  checkOutTime?: string;
+  recordedById: string;
+  createdAt: string;
+  updatedAt: string;
+  examination?: Examination;
+  student?: Student;
+  classSubject?: ClassSubject;
+  recordedBy?: User;
+}
+
+export interface MarkHistory {
+  id: string;
+  examinationId: string;
+  studentId: string;
+  scheduleId: string;
+  previousScore?: number;
+  previousStatus?: string;
+  newScore?: number;
+  newStatus?: string;
+  changedById: string;
+  reason?: string;
+  createdAt: string;
+  examination?: Examination;
+  student?: Student;
+  schedule?: ExamSchedule;
+  changedBy?: User;
+}
+
+// Mark entry types
+export interface ExamMark {
+  id: string;
+  studentId: string;
+  classSubjectId: string;
+  assessmentId: string;
+  score: number;
+  gradedById: string;
+  gradedAt?: string;
+  feedback?: string;
+  isPublished: boolean;
+  markStatus: MarkStatus;
+  createdAt: string;
+  updatedAt: string;
+  student?: Student;
+  classSubject?: ClassSubject;
+  gradedBy?: User;
+}
+
+export interface MarkEntryRequest {
+  studentId: string;
+  score: number;
+  status: ExamAttendanceStatus;
+  feedback?: string;
+  isDraft?: boolean;
+}
+
+export interface BulkMarkEntryRequest {
+  marks: MarkEntryRequest[];
+}
+
+// Review queue types
+export interface ReviewQueueItem {
+  id: string;
+  studentId: string;
+  classSubjectId: string;
+  assessmentId: string;
+  score: number;
+  gradedById: string;
+  gradedAt?: string;
+  feedback?: string;
+  isPublished: boolean;
+  markStatus: MarkStatus;
+  createdAt: string;
+  student?: Student;
+  classSubject?: ClassSubject;
+  gradedBy?: User;
+}
+
+// Correction workflow types
+export interface MarkCorrectionRequest {
+  newScore: number;
+  reason: string;
+}
+
+export interface MarkCorrectionProcess {
+  action: "APPROVE" | "REJECT";
+  newScore: number;
+  reason?: string;
+}
+
+// Progress types
+export interface MarkEntryProgress {
+  schedule: {
+    id: string;
+    subject: string;
+    class: string;
+  };
+  totalStudents: number;
+  marksEntered: number;
+  marksPublished: number;
+  progress: number;
+  publishProgress: number;
+}
+
+export interface ExamScheduleStatistics {
+  schedule: {
+    id: string;
+    maxMark: number;
+    weight: number;
+  };
+  totalStudents: number;
+  attended: number;
+  absent: number;
+  exempt: number;
+  incomplete: number;
+  attendanceRate: number;
 }

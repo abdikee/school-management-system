@@ -320,12 +320,7 @@ export function TeacherAssignments() {
           icon={<ClipboardList className="h-10 w-10 text-gray-400" />}
           title="No assignments found"
           description="Create your first assignment to get started."
-          action={
-            <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create Assignment
-            </Button>
-          }
+          action={{ label: "Create Assignment", onClick: openCreate }}
         />
       ) : (
         <DataTable<Assessment>

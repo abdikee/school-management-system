@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FormField } from "@/components/forms/FormField";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Shield, Bell, Mail, Globe, Database, Users, Key, Palette, Save, RefreshCw, Download, Upload, Trash2, Eye, Lock, Unlock } from "lucide-react";
+import { Shield, Bell, Mail, Globe, Database, Users, Key, Palette, Save, RefreshCw, Download, Upload, Trash2, Eye, Lock, Unlock, DollarSign, Clock, Calendar, FileText, Award, BarChart2, Receipt, Calculator, GraduationCap } from "lucide-react";
 import { useToast } from "@/hooks/useToast";
 
 export function AdminSettingsPage() {
@@ -37,7 +37,7 @@ export function AdminSettingsPage() {
   const [compactMode, setCompactMode] = useState(false);
 
   const handleSave = (section: string) => {
-    toast({ title: "Settings Saved", description: `${section} settings have been updated.` });
+    toast.success(`${section} settings saved`);
   };
 
   const tabs = [
@@ -129,7 +129,7 @@ export function AdminSettingsPage() {
                 <FormField label="Session Timeout (minutes)" name="sessionTimeout" type="number" value={sessionTimeout} onChange={(e)=>setSessionTimeout(parseInt(e.target.value))} required min={5} max={480} icon={<Clock className="h-4 w-4" />} />
                 <FormField label="Max Login Attempts" name="maxLoginAttempts" type="number" value={maxLoginAttempts} onChange={(e)=>setMaxLoginAttempts(parseInt(e.target.value))} required min={3} max={10} icon={<Key className="h-4 w-4" />} />
                 <FormField label="Lockout Duration (minutes)" name="lockoutDuration" type="number" value={lockoutDuration} onChange={(e)=>setLockoutDuration(parseInt(e.target.value))} required min={5} max={60} icon={<Key className="h-4 w-4" />} />
-                <FormField label="Two-Factor Authentication" name="twoFactorEnabled" as="checkbox" checked={twoFactorEnabled} onChange={(e)=>setTwoFactorEnabled(e.target.checked)} icon={<Shield className="h-4 w-4" />} />
+                <FormField label="Two-Factor Authentication" name="twoFactorEnabled" type="checkbox" checked={twoFactorEnabled} onChange={(e)=>setTwoFactorEnabled(e.target.checked)} icon={<Shield className="h-4 w-4" />} />
                 <Button onClick={()=>handleSave("Security")}><Save className="h-4 w-4 mr-2"/>Save Security Settings</Button>
               </CardContent>
             </Card>
@@ -137,9 +137,9 @@ export function AdminSettingsPage() {
               <CardHeader><CardTitle>Password Policy</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 <FormField label="Minimum Length" name="passwordMinLength" type="number" value={passwordMinLength} onChange={(e)=>setPasswordMinLength(parseInt(e.target.value))} required min={6} max={32} icon={<Key className="h-4 w-4" />} />
-                <FormField label="Require Special Characters" name="requireSpecialChars" as="checkbox" checked={requireSpecialChars} onChange={(e)=>setRequireSpecialChars(e.target.checked)} icon={<Key className="h-4 w-4" />} />
-                <FormField label="Require Numbers" name="requireNumbers" as="checkbox" checked={requireNumbers} onChange={(e)=>setRequireNumbers(e.target.checked)} icon={<Key className="h-4 w-4" />} />
-                <FormField label="Require Uppercase" name="requireUppercase" as="checkbox" checked={requireUppercase} onChange={(e)=>setRequireUppercase(e.target.checked)} icon={<Key className="h-4 w-4" />} />
+                <FormField label="Require Special Characters" name="requireSpecialChars" type="checkbox" checked={requireSpecialChars} onChange={(e)=>setRequireSpecialChars(e.target.checked)} icon={<Key className="h-4 w-4" />} />
+                <FormField label="Require Numbers" name="requireNumbers" type="checkbox" checked={requireNumbers} onChange={(e)=>setRequireNumbers(e.target.checked)} icon={<Key className="h-4 w-4" />} />
+                <FormField label="Require Uppercase" name="requireUppercase" type="checkbox" checked={requireUppercase} onChange={(e)=>setRequireUppercase(e.target.checked)} icon={<Key className="h-4 w-4" />} />
                 <Button onClick={()=>handleSave("Security")}><Save className="h-4 w-4 mr-2"/>Save Password Policy</Button>
               </CardContent>
             </Card>
@@ -159,10 +159,10 @@ export function AdminSettingsPage() {
             <Card>
               <CardHeader><CardTitle>Theme Colors</CardTitle></CardHeader>
               <CardContent className="space-y-4">
-                <FormField label="Primary Color" name="primaryColor" type="color" value={primaryColor} onChange={(e)=>setPrimaryColor(e.target.value)} icon={<Palette className="h-4 w-4" />} />
-                <FormField label="Secondary Color" name="secondaryColor" type="color" value={secondaryColor} onChange={(e)=>setSecondaryColor(e.target.value)} icon={<Palette className="h-4 w-4" />} />
+                <FormField label="Primary Color (hex)" name="primaryColor" type="text" value={primaryColor} onChange={(e)=>setPrimaryColor(e.target.value)} icon={<Palette className="h-4 w-4" />} />
+                <FormField label="Secondary Color (hex)" name="secondaryColor" type="text" value={secondaryColor} onChange={(e)=>setSecondaryColor(e.target.value)} icon={<Palette className="h-4 w-4" />} />
                 <FormField label="Dark Mode" name="darkMode" as="select" value={darkMode} onChange={(e)=>setDarkMode(e.target.value)} required options={[{value:"light",label:"Light"},{value:"dark",label:"Dark"},{value:"system",label:"System Preference"}]} icon={<Palette className="h-4 w-4" />} />
-                <FormField label="Compact Mode" name="compactMode" as="checkbox" checked={compactMode} onChange={(e)=>setCompactMode(e.target.checked)} icon={<Palette className="h-4 w-4" />} />
+                <FormField label="Compact Mode" name="compactMode" type="checkbox" checked={compactMode} onChange={(e)=>setCompactMode(e.target.checked)} icon={<Palette className="h-4 w-4" />} />
                 <Button onClick={()=>handleSave("Appearance")}><Save className="h-4 w-4 mr-2"/>Save Appearance Settings</Button>
               </CardContent>
             </Card>
@@ -267,7 +267,7 @@ export function AdminSettingsPage() {
             <Card>
               <CardHeader><CardTitle>Backup Schedule</CardTitle></CardHeader>
               <CardContent className="space-y-4">
-                <FormField label="Auto Backup" name="autoBackup" as="checkbox" checked={true} onChange={()=>{}} icon={<Database className="h-4 w-4" />} />
+                <FormField label="Auto Backup" name="autoBackup" type="checkbox" checked={true} onChange={()=>{}} icon={<Database className="h-4 w-4" />} />
                 <FormField label="Backup Frequency" name="backupFrequency" as="select" value="daily" onChange={()=>{}} required options={[{value:"daily",label:"Daily"},{value:"weekly",label:"Weekly"},{value:"monthly",label:"Monthly"}]} icon={<Calendar className="h-4 w-4" />} />
                 <FormField label="Backup Time" name="backupTime" type="time" value="02:00" onChange={()=>{}} icon={<Clock className="h-4 w-4" />} />
                 <FormField label="Retention Period (days)" name="retentionPeriod" type="number" value="30" onChange={()=>{}} min={7} max={365} icon={<Calendar className="h-4 w-4" />} />

@@ -3,6 +3,9 @@ import { authApi } from "@/services/api";
 import type { LoginDto, RegisterDto, ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, AcceptInvitationDto, User, AuthTokens } from "@/types/api";
 import { useAuthStore } from "@/context/AuthContext";
 
+// Re-export useAuth so pages can import it from either location
+export { useAuth, useIsAdmin, useIsTeacher, useIsStudent, useIsParent, useIsCashier, useIsStaff } from "@/context/AuthContext";
+
 // Query keys
 export const authKeys = {
   all: ["auth"] as const,

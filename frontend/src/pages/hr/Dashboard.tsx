@@ -1,12 +1,12 @@
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/charts/Charts";
+import { StatCard, type StatCardProps } from "@/components/charts/Charts";
 import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
 import { Users, ClipboardList, Calendar, DollarSign, TrendingUp, Award, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 
 export function HRDashboard() {
-  const stats = [
+  const stats: StatCardProps[] = [
     {
       title: "Total Employees",
       value: 0,

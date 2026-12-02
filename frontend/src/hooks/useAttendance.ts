@@ -269,3 +269,228 @@ export const useLowAttendanceAlerts = (params?: { threshold?: number; dateFrom?:
     staleTime: 5 * 60 * 1000,
   });
 };
+
+// ============================================
+// SESSION LOCK/REOPEN
+// ============================================
+
+export const useLockAttendanceSession = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => attendanceApi.lockAttendanceSession(id),
+    onSuccess: (_, id) => {
+      queryClient.invalidateQueries({ queryKey: attendanceKeys.session(id) });
+      queryClient.invalidateQueries({ queryKey: attendanceKeys.sessions() });
+    },
+  });
+};
+
+export const useReopenAttendanceSession = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => attendanceApi.reopenAttendanceSession(id, reason),
+    onSuccess: (_, { id }) => {
+      queryClient.invalidateQueries({ queryKey: attendanceKeys.session(id) });
+      queryClient.invalidateQueries({ queryKey: attendanceKeys.sessions() });
+    },
+  });
+};
+
+// ============================================
+// ATTENDANCE CORRECTIONS
+// ============================================
+
+export const attendanceCorrectionKeys = {
+  all: ["attendance", "corrections"] as const,
+  list: (params?: Record<string, any>) => [...attendanceCorrectionKeys.all, "list", params] as const,
+  detail: (id: string) => [...attendanceCorrectionKeys.all, "detail", id] as const,
+};
+
+export const useRequestCorrection = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ attendanceId, data }: { attendanceId: string; data: { requestedStatus: string; reason: string } }) =>
+      attendanceApi.requestCorrection(attendanceId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: attendanceCorrectionKeys.all });
+      queryClient.invalidateQueries({ queryKey: attendanceKeys.records() });
+    },
+  });
+};
+
+export const useCorrections = (params?: { skip?: number; take?: number; status?: string; classId?: string; studentId?: string; dateFrom?: string; dateTo?: string }) => {
+  return useQuery({
+    queryKey: attendanceCorrectionKeys.list(params),
+    queryFn: () => attendanceApi.getCorrections(params),
+    staleTime: 2 * 60 * 1000,
+  });
+};
+
+export const useReviewCorrection = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, status, reviewNotes }: { id: string; status: 'APPROVED' | 'REJECTED'; reviewNotes?: string }) =>
+      attendanceApi.reviewCorrection(id, status, reviewNotes),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: attendanceCorrectionKeys.all });
+      queryClient.invalidateQueries({ queryKey: attendanceKeys.records() });
+    },
+  });
+};
+
+// ============================================
+// STAFF ATTENDANCE
+// ============================================
+
+export const staffAttendanceKeys = {
+  all: ["attendance", "staff"] as const,
+  list: (params?: Record<string, any>) => [...staffAttendanceKeys.all, "list", params] as const,
+  detail: (id: string) => [...staffAttendanceKeys.all, "detail", id] as const,
+};
+
+export const useRecordStaffAttendance = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: { employeeId: string; date: string; status: string; checkIn?: string; checkOut?: string; notes?: string; overrideLeave?: boolean }) =>
+      attendanceApi.recordStaffAttendance(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: staffAttendanceKeys.all });
+    },
+  });
+};
+
+export const useStaffAttendances = (params?: { skip?: number; take?: number; employeeId?: string; date?: string; dateFrom?: string; dateTo?: string; status?: string }) => {
+  return useQuery({
+    queryKey: staffAttendanceKeys.list(params),
+    queryFn: () => attendanceApi.getStaffAttendances(params),
+    staleTime: 2 * 60 * 1000,
+  });
+};
+
+export const useStaffAttendanceById = (id: string) => {
+  return useQuery({
+    queryKey: staffAttendanceKeys.detail(id),
+    queryFn: () => attendanceApi.getStaffAttendanceById(id),
+    enabled: !!id,
+    staleTime: 2 * 60 * 1000,
+  });
+};
+
+export const useUpdateStaffAttendance = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: { status?: string; checkIn?: string; checkOut?: string; notes?: string } }) =>
+      attendanceApi.updateStaffAttendance(id, data),
+    onSuccess: (_, { id }) => {
+      queryClient.invalidateQueries({ queryKey: staffAttendanceKeys.detail(id) });
+      queryClient.invalidateQueries({ queryKey: staffAttendanceKeys.all });
+    },
+  });
+};
+
+export const useDeleteStaffAttendance = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => attendanceApi.deleteStaffAttendance(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: staffAttendanceKeys.all });
+    },
+  });
+};
+
+// ============================================
+// LEAVE REQUESTS
+// ============================================
+
+export const attendanceLeaveRequestKeys = {
+  all: ["attendance", "leave"] as const,
+  list: (params?: Record<string, any>) => [...attendanceLeaveRequestKeys.all, "list", params] as const,
+  myList: (params?: Record<string, any>) => [...attendanceLeaveRequestKeys.all, "my-list", params] as const,
+  detail: (id: string) => [...attendanceLeaveRequestKeys.all, "detail", id] as const,
+};
+
+export const useCreateAttendanceLeaveRequest = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: { employeeId?: string; type: string; startDate: string; endDate: string; reason: string }) =>
+      attendanceApi.createLeaveRequest(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: attendanceLeaveRequestKeys.all });
+    },
+  });
+};
+
+export const useAttendanceLeaveRequests = (params?: { skip?: number; take?: number; employeeId?: string; status?: string; type?: string; dateFrom?: string; dateTo?: string }) => {
+  return useQuery({
+    queryKey: attendanceLeaveRequestKeys.list(params),
+    queryFn: () => attendanceApi.getLeaveRequests(params),
+    staleTime: 2 * 60 * 1000,
+  });
+};
+
+export const useMyAttendanceLeaveRequests = (params?: { skip?: number; take?: number; status?: string }) => {
+  return useQuery({
+    queryKey: attendanceLeaveRequestKeys.myList(params),
+    queryFn: () => attendanceApi.getMyLeaveRequests(params),
+    staleTime: 2 * 60 * 1000,
+  });
+};
+
+export const useAttendanceLeaveRequestById = (id: string) => {
+  return useQuery({
+    queryKey: attendanceLeaveRequestKeys.detail(id),
+    queryFn: () => attendanceApi.getLeaveRequestById(id),
+    enabled: !!id,
+    staleTime: 2 * 60 * 1000,
+  });
+};
+
+export const useReviewAttendanceLeaveRequest = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, status, rejectionReason }: { id: string; status: 'APPROVED' | 'REJECTED'; rejectionReason?: string }) =>
+      attendanceApi.reviewLeaveRequest(id, status, rejectionReason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: attendanceLeaveRequestKeys.all });
+    },
+  });
+};
+
+// ============================================
+// ATTENDANCE SETTINGS
+// ============================================
+
+export const attendanceSettingsKeys = {
+  all: ["attendance", "settings"] as const,
+  detail: (schoolId: string) => [...attendanceSettingsKeys.all, "detail", schoolId] as const,
+};
+
+export const useAttendanceSettings = (schoolId: string) => {
+  return useQuery({
+    queryKey: attendanceSettingsKeys.detail(schoolId),
+    queryFn: () => attendanceApi.getAttendanceSettings(schoolId),
+    enabled: !!schoolId,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useUpdateAttendanceSettings = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ schoolId, data }: { schoolId: string; data: { subjectAttendanceEnabled?: boolean; notifyParentOnAbsence?: boolean; notifyParentOnLate?: boolean; lowAttendanceThreshold?: number; autoLockOnClose?: boolean } }) =>
+      attendanceApi.updateAttendanceSettings(schoolId, data),
+    onSuccess: (_, { schoolId }) => {
+      queryClient.invalidateQueries({ queryKey: attendanceSettingsKeys.detail(schoolId) });
+    },
+  });
+};

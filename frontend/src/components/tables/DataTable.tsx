@@ -27,6 +27,13 @@ export interface Column<T> {
   className?: string;
 }
 
+export interface ActionItem<T = unknown> {
+  label: string;
+  icon?: ReactNode;
+  onClick: (row: T) => void;
+  variant?: "default" | "destructive" | "outline" | "secondary" | "ghost";
+}
+
 export interface DataTableProps<T> {
   data: T[];
   columns: Column<T>[];
@@ -42,12 +49,15 @@ export interface DataTableProps<T> {
     onPageChange: (page: number) => void;
     onPageSizeChange: (pageSize: number) => void;
     pageSizeOptions?: number[];
+    /** Whether to show the page-size selector — defaults to true */
+    showPageSizeSelector?: boolean;
   };
   selection?: {
     selectedKeys: Set<string>;
     onSelectionChange: (keys: Set<string>) => void;
   };
-  actions?: (row: T) => ReactNode;
+  /** Function returning ReactNode, or array of action descriptors */
+  actions?: ((row: T) => ReactNode) | ActionItem<T>[];
   loading?: boolean;
   emptyMessage?: string;
   className?: string;
@@ -80,6 +90,28 @@ export function DataTable<T>({
   const [sortConfig, setSortConfig] = useState<{ key: string; direction: "asc" | "desc" } | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [selectAll, setSelectAll] = useState(false);
+
+  // Normalise actions to a render function
+  const renderActions = actions
+    ? Array.isArray(actions)
+      ? (row: T) => (
+          <>
+            {(actions as ActionItem<T>[]).map((action, i) => (
+              <Button
+                key={i}
+                variant={action.variant || "outline"}
+                size="sm"
+                onClick={() => action.onClick(row)}
+                className="gap-1"
+              >
+                {action.icon}
+                {action.label}
+              </Button>
+            ))}
+          </>
+        )
+      : (actions as (row: T) => ReactNode)
+    : null;
 
   // Handle select all
   const handleSelectAll = (checked: boolean) => {
@@ -291,7 +323,7 @@ export function DataTable<T>({
                   </div>
                 </th>
               ))}
-              {actions && (
+              {renderActions && (
                 <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider w-32">
                   Actions
                 </th>
@@ -301,7 +333,7 @@ export function DataTable<T>({
           <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
             {loading ? (
               <tr>
-                <td colSpan={columns.length + (selection ? 1 : 0) + (actions ? 1 : 0)} className="px-4 py-12 text-center">
+                <td colSpan={columns.length + (selection ? 1 : 0) + (renderActions ? 1 : 0)} className="px-4 py-12 text-center">
                   <div className="flex items-center justify-center gap-2 text-gray-500 dark:text-gray-400">
                     <div className="animate-spin rounded-full h-6 w-6 border-2 border-green-600 border-t-transparent" />
                     <span>Loading...</span>
@@ -310,7 +342,7 @@ export function DataTable<T>({
               </tr>
             ) : displayData.length === 0 ? (
               <tr>
-                <td colSpan={columns.length + (selection ? 1 : 0) + (actions ? 1 : 0)} className="px-4 py-12 text-center text-gray-500 dark:text-gray-400">
+                <td colSpan={columns.length + (selection ? 1 : 0) + (renderActions ? 1 : 0)} className="px-4 py-12 text-center text-gray-500 dark:text-gray-400">
                   {emptyMessage}
                 </td>
               </tr>
@@ -355,10 +387,10 @@ export function DataTable<T>({
                           : (row as any)[column.key]}
                       </td>
                     ))}
-                    {actions && (
+                    {renderActions && (
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-2">
-                          {actions(row)}
+                          {renderActions(row)}
                         </div>
                       </td>
                     )}

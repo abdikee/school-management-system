@@ -68,7 +68,9 @@ import {
 } from "lucide-react";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import { toast } from "sonner";
-import { Class, Student, Subject, Assessment, Grade } from "@/types/api";
+import { useAuth } from "@/context/AuthContext";
+import { useAcademicTimetable, useAcademicTeacherTimetable } from "@/hooks/useAcademic";
+import { Class, Student, Subject, Assessment, Grade, TimetableEntry, Teacher } from "@/types/api";
 
 const teacherClassesTabs = [
   { id: "my-classes", label: "My Classes", icon: Users },
@@ -95,7 +97,11 @@ export function TeacherClasses() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
 
+  const { user } = useAuth();
   const queryClient = useQueryClient();
+
+  // Get teacher ID from the user's teacher profile
+  const teacherId = user?.teacher?.id;
 
   // ============================================
   // MY CLASSES (classes where teacher is homeroom teacher or teaches a subject)
@@ -104,6 +110,11 @@ export function TeacherClasses() {
     queryKey: ["my-classes", search],
     queryFn: () => academicApi.getMyClasses({ search: search || undefined, take: 100 }),
   });
+
+  // ============================================
+  // TEACHER TIMETABLE
+  // ============================================
+  const { data: teacherTimetableData, isLoading: teacherTimetableLoading } = useAcademicTeacherTimetable(teacherId || "");
 
   // ============================================
   // SUBJECTS FOR SELECTED CLASS
@@ -495,73 +506,149 @@ export function TeacherClasses() {
     </div>
   );
 
-  const renderTimetableTab = () => (
-    <div className="space-y-6">
-      {/* Class Selector */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="w-full sm:w-64">
-              <Label className="block text-sm font-medium mb-1">Select Class *</Label>
-              <Select value={selectedClassId} onValueChange={setSelectedClassId}>
-                <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
-                <SelectContent>
-                  {myClassesData?.data?.map((c: Class) => (
-                    <SelectItem key={c.id} value={c.id}>{c.name} ({c.gradeLevel?.name})</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+  const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+  const DAY_INDICES = [1, 2, 3, 4, 5, 6, 7];
 
-      {/* Timetable */}
-      {selectedClassId && (
+  const renderTimetableTab = () => {
+    // Filter timetable entries by selected class
+    const classTimetableEntries: TimetableEntry[] = selectedClassId
+      ? (teacherTimetableData || []).filter((e: TimetableEntry) => e.classId === selectedClassId)
+      : [];
+
+    // Get all unique time slots
+    const allTimes = Array.from(
+      new Set(classTimetableEntries.map((e) => e.startTime))
+    ).sort();
+
+    // Group by day
+    const byDay: Record<number, TimetableEntry[]> = {};
+    DAY_INDICES.forEach((d) => (byDay[d] = []));
+    classTimetableEntries.forEach((e) => {
+      if (byDay[e.dayOfWeek]) byDay[e.dayOfWeek].push(e);
+    });
+
+    return (
+      <div className="space-y-6">
+        {/* Class Selector */}
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Calendar className="h-5 w-5" />
-              Timetable
-            </CardTitle>
-          </CardHeader>
           <CardContent className="pt-6">
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Day</TableHead>
-                    <TableHead>Time</TableHead>
-                    <TableHead>Subject</TableHead>
-                    <TableHead>Teacher</TableHead>
-                    <TableHead>Room</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {/* This would come from a timetable API */}
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      Timetable data would be loaded here
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="w-full sm:w-64">
+                <Label className="block text-sm font-medium mb-1">Select Class *</Label>
+                <Select value={selectedClassId} onValueChange={setSelectedClassId}>
+                  <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
+                  <SelectContent>
+                    {myClassesData?.data?.map((c: Class) => (
+                      <SelectItem key={c.id} value={c.id}>{c.name} ({c.gradeLevel?.name})</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </CardContent>
         </Card>
-      )}
 
-      {!selectedClassId && (
-        <Card>
-          <CardContent className="pt-6 text-center py-8">
-            <Calendar className="mx-auto h-12 w-12 text-gray-400 mb-4" />
-            <p className="text-gray-500">Please select a class to view timetable</p>
-          </CardContent>
-        </Card>
-      )}
-    </div>
-  );
+        {/* Timetable */}
+        {selectedClassId && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="h-5 w-5" />
+                Timetable
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-6">
+              {teacherTimetableLoading ? (
+                <div className="flex items-center justify-center py-12">
+                  <div className="h-8 w-8 animate-spin text-primary border-4 border-primary border-t-transparent rounded-full" />
+                </div>
+              ) : classTimetableEntries.length === 0 ? (
+                <div className="text-center py-12">
+                  <Calendar className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+                  <p className="text-gray-500">No timetable entries for this class</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-24">Time</TableHead>
+                        {DAYS.slice(0, 5).map((day) => (
+                          <TableHead key={day} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                            {day}
+                          </TableHead>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
+                      {allTimes.map((time) => (
+                        <tr key={time} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                          <td className="px-4 py-3 font-mono text-xs text-gray-500 whitespace-nowrap">
+                            {formatTime(time)}
+                          </td>
+                          {DAY_INDICES.slice(0, 5).map((dayIdx) => {
+                            const slot = byDay[dayIdx].find((e) => e.startTime === time);
+                            return (
+                              <td key={dayIdx} className="px-4 py-3">
+                                {slot ? (
+                                  <TeacherTimetableCell entry={slot} />
+                                ) : (
+                                  <span className="text-gray-300">—</span>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {!selectedClassId && (
+          <Card>
+            <CardContent className="pt-6 text-center py-8">
+              <Calendar className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+              <p className="text-gray-500">Please select a class to view timetable</p>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    );
+  };
+
+  function formatTime(time: string): string {
+    if (!time) return "";
+    const [h, m] = time.split(":");
+    const hour = parseInt(h, 10);
+    const suffix = hour >= 12 ? "PM" : "AM";
+    const displayHour = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
+    return `${displayHour}:${m} ${suffix}`;
+  }
+
+  function TeacherTimetableCell({ entry }: { entry: TimetableEntry }) {
+    return (
+      <div className="rounded-md bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 px-2 py-1.5 min-w-[110px]">
+        <p className="font-medium text-blue-800 dark:text-blue-200 text-xs leading-tight">
+          {entry.subject?.name ?? "Subject"}
+        </p>
+        {entry.teacher && (
+          <p className="text-xs text-blue-600 dark:text-blue-400 mt-0.5">
+            {entry.teacher.user?.firstName} {entry.teacher.user?.lastName}
+          </p>
+        )}
+        <div className="flex items-center gap-1 mt-1">
+          <span className="text-[10px] text-gray-400">{formatTime(entry.startTime)} – {formatTime(entry.endTime)}</span>
+          {entry.room && (
+            <span className="text-[10px] text-gray-400">Rm {entry.room}</span>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const renderAttendanceTab = () => (
     <div className="space-y-6">

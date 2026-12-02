@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { reportsApi, usersApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/charts/Charts";
+import { StatCard, type StatCardProps } from "@/components/charts/Charts";
 import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
 import { UserPlus, Users, GraduationCap, FileText, Calendar, ClipboardList, TrendingUp, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export function RegistrarDashboard() {
     return <LoadingState message="Loading dashboard..." />;
   }
 
-  const stats = [
+  const stats: StatCardProps[] = [
     {
       title: "Total Students",
       value: overview?.counts?.students || 0,

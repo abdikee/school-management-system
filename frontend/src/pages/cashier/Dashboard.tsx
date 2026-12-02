@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { financeApi } from "@/services/api";
+import { reportsApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/charts/Charts";
+import { StatCard, type StatCardProps } from "@/components/charts/Charts";
 import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
 import { DollarSign, Receipt, CreditCard, Calendar, Users, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Link } from "react-router-dom";
 export function CashierDashboard() {
   const { data: dashboard, isLoading } = useQuery({
     queryKey: ["cashier-dashboard"],
-    queryFn: () => financeApi.getFinanceDashboard(),
+    queryFn: () => reportsApi.getFinanceDashboard(),
     staleTime: 2 * 60 * 1000,
   });
 
@@ -18,7 +18,7 @@ export function CashierDashboard() {
     return <LoadingState message="Loading dashboard..." />;
   }
 
-  const stats = [
+  const stats: StatCardProps[] = [
     {
       title: "Collected Today",
       value: `ETB ${(dashboard?.collectedAmount || 0).toLocaleString()}`,

@@ -1,12 +1,12 @@
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/charts/Charts";
+import { StatCard, type StatCardProps } from "@/components/charts/Charts";
 import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
 import { Database, Server, Shield, Archive, PlugZap, HeartPulse, Users, Settings, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 
 export function SuperAdminDashboard() {
-  const stats = [
+  const stats: StatCardProps[] = [
     {
       title: "System Health",
       value: "99.9%",
@@ -116,7 +116,7 @@ export function SuperAdminDashboard() {
           <EmptyState
             title="No recent activity"
             description="System events will appear here"
-            illustration="database"
+            illustration="settings"
           />
         </div>
       </div>

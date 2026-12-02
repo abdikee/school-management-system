@@ -1,12 +1,12 @@
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/charts/Charts";
+import { StatCard, type StatCardProps } from "@/components/charts/Charts";
 import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
 import { Book, FileText, UserCheck, Calendar, AlertTriangle, DollarSign, TrendingUp, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 
 export function LibrarianDashboard() {
-  const stats = [
+  const stats: StatCardProps[] = [
     {
       title: "Total Books",
       value: 0,
@@ -83,7 +83,7 @@ export function LibrarianDashboard() {
           <EmptyState
             title="No overdue items"
             description="Overdue books will appear here"
-            illustration="alert"
+            illustration="inbox"
           />
         </div>
         <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">

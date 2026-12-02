@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { reportsApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/charts/Charts";
+import { StatCard, type StatCardProps } from "@/components/charts/Charts";
 import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
 import { Users, GraduationCap, Award, DollarSign, TrendingUp, ClipboardList, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export function PrincipalDashboard() {
     return <LoadingState message="Loading dashboard..." />;
   }
 
-  const stats = [
+  const stats: StatCardProps[] = [
     {
       title: "Total Students",
       value: overview?.counts?.students || 0,
@@ -103,7 +103,7 @@ export function PrincipalDashboard() {
           <EmptyState
             title="No active alerts"
             description="System alerts will appear here"
-            illustration="alert"
+            illustration="inbox"
           />
         </div>
       </div>

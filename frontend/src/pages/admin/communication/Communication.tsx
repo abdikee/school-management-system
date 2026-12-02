@@ -134,7 +134,7 @@ export function AdminCommunicationPage() {
                       <FormField label="Publish Date" name="publishDate" type="date" value={formData.publishDate} onChange={(e)=>setFormData({...formData,publishDate:e.target.value})} required icon={<Mail className="h-4 w-4" />} />
                       <FormField label="Expiry Date (Optional)" name="expiryDate" type="date" value={formData.expiryDate} onChange={(e)=>setFormData({...formData,expiryDate:e.target.value})} icon={<Mail className="h-4 w-4" />} />
                     </div>
-                    <FormField label="Publish Immediately" name="isPublished" as="checkbox" checked={formData.isPublished} onChange={(e)=>setFormData({...formData,isPublished:e.target.checked})} icon={<Bell className="h-4 w-4" />} />
+                    <FormField label="Publish Immediately" name="isPublished" type="checkbox" checked={formData.isPublished} onChange={(e)=>setFormData({...formData,isPublished:e.target.checked})} icon={<Bell className="h-4 w-4" />} />
                     <DialogFooter>
                       <Button type="button" variant="outline" onClick={()=>{setIsDialogOpen(false);setEditingItem(null);}}>Cancel</Button>
                       <Button type="submit">{editingItem?"Update":"Publish"}</Button>
@@ -143,7 +143,7 @@ export function AdminCommunicationPage() {
                 </DialogContent>
               </Dialog>
             </div>
-            <DataTable data={mockAnnouncements.filter(a=>a.title.toLowerCase().includes(search.toLowerCase()))} columns={announcementColumns} rowKey="id" pagination={{pageSize:10,showPageSizeSelector:true}} actions={[{label:"Edit",icon:<Edit className="h-4 w-4"/>,onClick:(a)=>{setEditingItem(a);setFormData({title:a.title,content:a.content,targetAudience:a.targetAudience,priority:a.priority,publishDate:a.publishDate,expiryDate:a.expiryDate||"",isPublished:a.isPublished});setIsDialogOpen(true);}},{label:"Delete",icon:<Trash2 className="h-4 w-4"/>,variant:"destructive",onClick:(a)=>{if(confirm(`Delete ${a.title}?`))toast({title:"Deleted",description:`${a.title} removed.`})}}]} emptyState={<div className="py-12 text-center"><p className="text-gray-500">No announcements found</p></div>} />
+            <DataTable<Announcement> data={mockAnnouncements.filter(a=>a.title.toLowerCase().includes(search.toLowerCase()))} columns={announcementColumns} keyExtractor={(r) => r.id}  actions={[{label:"Edit",icon:<Edit className="h-4 w-4"/>,onClick:(a)=>{setEditingItem(a);setFormData({title:a.title,content:a.content,targetAudience:a.targetAudience,priority:a.priority,publishDate:a.publishDate,expiryDate:a.expiryDate||"",isPublished:a.isPublished});setIsDialogOpen(true);}},{label:"Delete",icon:<Trash2 className="h-4 w-4"/>,variant:"destructive",onClick:(a)=>{if(confirm(`Delete ${a.title}?`))toast.success(`${a.title} removed`)}}]} />
           </div>
         </TabsContent>
 
@@ -156,7 +156,7 @@ export function AdminCommunicationPage() {
               </div>
               <Button><Plus className="h-4 w-4 mr-2"/><Send className="h-4 w-4 mr-2"/>Compose Message</Button>
             </div>
-            <DataTable data={mockMessages.filter(m=>m.subject.toLowerCase().includes(search.toLowerCase()))} columns={messageColumns} rowKey="id" pagination={{pageSize:10,showPageSizeSelector:true}} actions={[{label:"View",icon:<FileText className="h-4 w-4"/>,onClick:()=>{}}]} emptyState={<div className="py-12 text-center"><p className="text-gray-500">No messages found</p></div>} />
+            <DataTable<Message> data={mockMessages.filter(m=>m.subject.toLowerCase().includes(search.toLowerCase()))} columns={messageColumns} keyExtractor={(r) => r.id}  actions={[{label:"View",icon:<FileText className="h-4 w-4"/>,onClick:()=>{}}]} />
           </div>
         </TabsContent>
 

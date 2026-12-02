@@ -34,6 +34,7 @@ import { AdminStreamsPage as AdminStreams } from "@/pages/admin/streams/Streams"
 import { AdminClassesPage as AdminClasses } from "@/pages/admin/classes/Classes";
 import { AdminTimetablePage as AdminTimetable } from "@/pages/admin/timetable/Timetable";
 import { AdminTeacherAssignmentsPage as AdminTeacherAssignments } from "@/pages/admin/teacher-assignments/TeacherAssignments";
+import { AdminClassSubjectsPage as AdminClassSubjects } from "@/pages/admin/class-subjects/ClassSubjects";
 import { AdminAttendancePage as AdminAttendance } from "@/pages/admin/attendance/Attendance";
 import { AdminGradesPage as AdminGrades } from "@/pages/admin/grades/Grades";
 import { AdminFinancePage as AdminFinance } from "@/pages/admin/finance/Finance";
@@ -41,6 +42,10 @@ import { AdminCommunicationPage as AdminCommunication } from "@/pages/admin/comm
 import { AdminReportsPage as AdminReports } from "@/pages/admin/reports/Reports";
 import { AdminPrincipalOversightPage as AdminPrincipalOversight } from "@/pages/admin/principal-oversight/PrincipalOversight";
 import { AdminSettingsPage as AdminSettings } from "@/pages/admin/settings/Settings";
+import { AdminGradingPoliciesPage as AdminGradingPolicies } from "@/pages/admin/grading-policies/GradingPolicies";
+import { AdminPromotionPoliciesPage as AdminPromotionPolicies } from "@/pages/admin/promotion-policies/PromotionPolicies";
+import { AdminLocalizationSettingsPage as AdminLocalizationSettings } from "@/pages/admin/localization/LocalizationSettings";
+import { Examinations } from "@/pages/admin/examinations/Examinations";
 
 // Teacher pages (placeholder - will be created)
 // import { TeacherDashboard } from "@/pages/teacher/Dashboard";
@@ -212,13 +217,13 @@ import { VicePrincipalDashboard } from "@/pages/vice-principal/Dashboard";
 // import { VicePrincipalAttendance } from "@/pages/vice-principal/Attendance";
 // import { VicePrincipalApprovals } from "@/pages/vice-principal/Approvals";
 
-// Super Admin pages (placeholder - will be created)
+// Super Admin pages
 import { SuperAdminDashboard } from "@/pages/super-admin/Dashboard";
-// import { SuperAdminSettings } from "@/pages/super-admin/Settings";
-// import { SuperAdminBackups } from "@/pages/super-admin/Backups";
-// import { SuperAdminAudit } from "@/pages/super-admin/Audit";
-// import { SuperAdminIntegrations } from "@/pages/super-admin/Integrations";
-// import { SuperAdminHealth } from "@/pages/super-admin/Health";
+import { SuperAdminSystemSettings } from "@/pages/super-admin/SystemSettings";
+import { SuperAdminBackups } from "@/pages/super-admin/Backups";
+import { SuperAdminAuditLog } from "@/pages/super-admin/AuditLog";
+import { SuperAdminIntegrations } from "@/pages/super-admin/Integrations";
+import { SuperAdminHealthCheck } from "@/pages/super-admin/HealthCheck";
 
 import "@/styles/globals.css";
 
@@ -253,11 +258,11 @@ function AppRoutes() {
           <Route element={<ProtectedRoute allowedRoles={["SUPER_ADMIN"]}><Outlet /></ProtectedRoute>}>
             <Route path="/super-admin" element={<SuperAdminDashboard />} />
             <Route path="/super-admin/dashboard" element={<SuperAdminDashboard />} />
-            {/* <Route path="/super-admin/settings" element={<SuperAdminSettings />} />
+            <Route path="/super-admin/settings" element={<SuperAdminSystemSettings />} />
             <Route path="/super-admin/backups" element={<SuperAdminBackups />} />
-            <Route path="/super-admin/audit" element={<SuperAdminAudit />} />
+            <Route path="/super-admin/audit" element={<SuperAdminAuditLog />} />
             <Route path="/super-admin/integrations" element={<SuperAdminIntegrations />} />
-            <Route path="/super-admin/health" element={<SuperAdminHealth />} /> */}
+            <Route path="/super-admin/health" element={<SuperAdminHealthCheck />} />
           </Route>
 
           {/* ========== ADMIN ROUTES ========== */}
@@ -273,6 +278,7 @@ function AppRoutes() {
             <Route path="/admin/departments" element={<AdminDepartments />} />
             <Route path="/admin/streams" element={<AdminStreams />} />
             <Route path="/admin/classes" element={<AdminClasses />} />
+            <Route path="/admin/class-subjects" element={<AdminClassSubjects />} />
             <Route path="/admin/timetable" element={<AdminTimetable />} />
             <Route path="/admin/teacher-assignments" element={<AdminTeacherAssignments />} />
             <Route path="/admin/attendance" element={<AdminAttendance />} />
@@ -282,6 +288,10 @@ function AppRoutes() {
             <Route path="/admin/reports" element={<AdminReports />} />
             <Route path="/admin/principal-oversight" element={<AdminPrincipalOversight />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
+            <Route path="/admin/grading-policies" element={<AdminGradingPolicies />} />
+            <Route path="/admin/promotion-policies" element={<AdminPromotionPolicies />} />
+            <Route path="/admin/localization" element={<AdminLocalizationSettings />} />
+            <Route path="/admin/examinations" element={<Examinations />} />
           </Route>
 
           {/* ========== PRINCIPAL ROUTES ========== */}
@@ -313,22 +323,22 @@ function AppRoutes() {
             <Route path="/academic-director/examinations" element={<AcademicDirectorExaminations />} />
             <Route path="/academic-director/marks" element={<AcademicDirectorMarksMonitoring />} />
             <Route path="/academic-director/results" element={<AcademicDirectorResultsApproval />} />
-            <Route path="/academic-director/promotion" element={<AcademicDirectorPromotionPreparation />} />
+            <Route path="/academic-director/promotion" element={<AcademicDirectorPromotionPreparation />} /> */}
             <Route path="/academic-director/grading-policies" element={<AcademicDirectorGradingPolicies />} />
-            <Route path="/academic-director/promotion-policies" element={<AcademicDirectorPromotionPolicies />} /> */}
+            <Route path="/academic-director/promotion-policies" element={<AcademicDirectorPromotionPolicies />} />
           </Route>
 
           {/* ========== REGISTRAR ROUTES ========== */}
           <Route element={<ProtectedRoute allowedRoles={["REGISTRAR"]} />}>
             <Route path="/registrar" element={<RegistrarDashboard />} />
             <Route path="/registrar/dashboard" element={<RegistrarDashboard />} />
-            {/* <Route path="/registrar/admissions" element={<RegistrarAdmissions />} />
+            <Route path="/registrar/admissions" element={<RegistrarAdmissions />} />
             <Route path="/registrar/students" element={<RegistrarStudents />} />
             <Route path="/registrar/enrollment" element={<RegistrarEnrollment />} />
             <Route path="/registrar/transfers" element={<RegistrarTransfersWithdrawals />} />
             <Route path="/registrar/guardians" element={<RegistrarGuardians />} />
             <Route path="/registrar/documents" element={<RegistrarDocuments />} />
-            <Route path="/registrar/statistics" element={<RegistrarStatistics />} /> */}
+            <Route path="/registrar/statistics" element={<RegistrarStatistics />} />
           </Route>
 
           {/* ========== EXAM COORDINATOR ROUTES ========== */}

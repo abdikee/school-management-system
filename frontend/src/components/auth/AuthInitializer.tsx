@@ -5,29 +5,32 @@ import { useInitializeAuth } from "@/hooks/useAuth";
 import { LoadingState } from "@/components/feedback/Feedback";
 
 export function AuthInitializer({ children }: { children: React.ReactNode }) {
-  const { user, isAuthenticated, setAuth, clearAuth } = useAuthStore();
+  const { isAuthenticated, setAuth, clearAuth } = useAuthStore();
   const queryClient = useQueryClient();
   const { data: initializedUser, isLoading, isError } = useInitializeAuth();
 
   useEffect(() => {
-    if (!isLoading) {
-      if (initializedUser && !isAuthenticated) {
-        // Restore auth from localStorage
-        const accessToken = localStorage.getItem("accessToken");
-        if (accessToken) {
-          setAuth(initializedUser, accessToken, "");
-        } else {
-          clearAuth();
-        }
-      } else if (isError || (!initializedUser && isAuthenticated)) {
-        // Clear invalid auth
+    if (isLoading) return;
+
+    const accessToken = localStorage.getItem("accessToken");
+
+    if (initializedUser && accessToken) {
+      // Valid localStorage session — sync into store
+      setAuth(initializedUser, accessToken, "");
+    } else {
+      // No valid token in localStorage — require login
+      if (isAuthenticated) {
         clearAuth();
         queryClient.clear();
       }
     }
+
+    if (isError) {
+      clearAuth();
+      queryClient.clear();
+    }
   }, [initializedUser, isLoading, isError, isAuthenticated, setAuth, clearAuth, queryClient]);
 
-  // Show loading while initializing
   if (isLoading) {
     return <LoadingState message="Initializing..." fullScreen />;
   }

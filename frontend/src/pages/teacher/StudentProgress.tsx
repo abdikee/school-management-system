@@ -228,11 +228,7 @@ export function TeacherStudentProgress() {
           icon={<Users className="h-10 w-10 text-gray-400" />}
           title="No students found"
           description="There are no students enrolled in this class."
-          action={
-            <Button variant="outline" onClick={refetchStudents}>
-              Refresh
-            </Button>
-          }
+          action={{ label: "Refresh", onClick: () => refetchStudents(), variant: "outline" }}
         />
       )}
 

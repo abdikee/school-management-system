@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Search, Edit, Trash2, FileText, Award, GraduationCap, Calculator, BarChart2, Upload, Download } from "lucide-react";
+import { Plus, Search, Edit, Trash2, FileText, Award, GraduationCap, Calculator, BarChart2, Upload, Download, Calendar } from "lucide-react";
 import { useToast } from "@/hooks/useToast";
 
 interface GradeRecord {
@@ -363,20 +363,11 @@ export function AdminGradesPage() {
             <DataTable
               data={filteredGrades}
               columns={columns}
-              rowKey="id"
+              keyExtractor={(r: any) => r.id}
               actions={[
                 { label: "Edit", icon: <Edit className="h-4 w-4" />, onClick: handleEdit },
                 { label: "Delete", icon: <Trash2 className="h-4 w-4" />, onClick: handleDelete, variant: "destructive" },
               ]}
-              pagination={{
-                pageSize: 10,
-                showPageSizeSelector: true,
-              }}
-              emptyState={
-                <div className="py-12 text-center">
-                  <p className="text-gray-500 dark:text-gray-400">No grade records found</p>
-                </div>
-              }
             />
           </div>
         </TabsContent>

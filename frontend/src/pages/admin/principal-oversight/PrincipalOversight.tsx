@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Search, Edit, Trash2, FileText, Users, GraduationCap, DollarSign, Calendar, Clock, AlertTriangle, CheckCircle, XCircle, Shield, Eye, Mail } from "lucide-react";
+import { Plus, Search, Edit, Trash2, FileText, Users, GraduationCap, DollarSign, Calendar, Clock, AlertTriangle, CheckCircle, XCircle, Shield, Eye, Mail, BarChart2 } from "lucide-react";
 import { useToast } from "@/hooks/useToast";
 
 interface ApprovalRequest {
@@ -170,7 +170,7 @@ export function AdminPrincipalOversightPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (editingApproval) {
-      toast({ title: formData.action === "approve" ? "Approved" : "Rejected", description: `${editingApproval.title} has been ${formData.action}d.` });
+        toast(formData.action === "approve" ? "Approved" : "Rejected", { description: `${editingApproval.title} has been ${formData.action}d.` });
     }
     setIsDialogOpen(false);
     setEditingApproval(null);
@@ -201,14 +201,13 @@ export function AdminPrincipalOversightPage() {
             <DataTable
               data={mockApprovals.filter(a=>a.title.toLowerCase().includes(search.toLowerCase())||a.requestedBy.toLowerCase().includes(search.toLowerCase()))}
               columns={approvalColumns}
-              rowKey="id"
-              pagination={{pageSize:10,showPageSizeSelector:true}}
+              keyExtractor={(r: any) => r.id}
+              
               actions={[
                 {label:"View",icon:<Eye className="h-4 w-4"/>,onClick:()=>{}},
                 {label:"Approve",icon:<CheckCircle className="h-4 w-4 text-green-600"/>,variant:"outline",onClick:handleApprove},
                 {label:"Reject",icon:<XCircle className="h-4 w-4 text-red-600"/>,variant:"outline",onClick:handleReject},
               ]}
-              emptyState={<div className="py-12 text-center"><p className="text-gray-500">No pending approvals</p></div>}
             />
           </div>
 
@@ -247,13 +246,12 @@ export function AdminPrincipalOversightPage() {
             <DataTable
               data={mockStaff.filter(s=>s.name.toLowerCase().includes(search.toLowerCase())||s.department.toLowerCase().includes(search.toLowerCase()))}
               columns={staffColumns}
-              rowKey="id"
-              pagination={{pageSize:10,showPageSizeSelector:true}}
+              keyExtractor={(r: any) => r.id}
+              
               actions={[
                 {label:"View Profile",icon:<Eye className="h-4 w-4"/>,onClick:()=>{}},
                 {label:"View Details",icon:<FileText className="h-4 w-4"/>,onClick:()=>{}},
               ]}
-              emptyState={<div className="py-12 text-center"><p className="text-gray-500">No staff found</p></div>}
             />
           </div>
         </TabsContent>

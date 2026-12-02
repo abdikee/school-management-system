@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useFinanceDashboard, useFeeCollectionReport } from "@/hooks/useReports";
+import { useFinanceDashboard, useFeeCollectionReport, useExportFinance } from "@/hooks/useFinance";
 import {
   FinanceChart,
 } from "@/components/charts/AttendanceChart";
@@ -9,9 +9,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  useExportFinance,
-} from "@/hooks/useReports";
 import { Download, RefreshCw, DollarSign, AlertCircle, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";

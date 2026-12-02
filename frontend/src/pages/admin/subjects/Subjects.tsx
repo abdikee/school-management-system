@@ -6,84 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Search, Edit, Trash2, BookOpen, GraduationCap, Award } from "lucide-react";
+import { Plus, Search, Edit, Trash2, BookOpen, GraduationCap, Award, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/useToast";
-
-interface Subject {
-  id: string;
-  name: string;
-  code: string;
-  gradeLevelId: string;
-  gradeLevelName: string;
-  departmentId: string;
-  departmentName: string;
-  isCore: boolean;
-  credits: number;
-  isActive: boolean;
-}
-
-const mockSubjects: Subject[] = [
-  {
-    id: "1",
-    name: "Amharic",
-    code: "AMH",
-    gradeLevelId: "1",
-    gradeLevelName: "Grade 9",
-    departmentId: "1",
-    departmentName: "Languages",
-    isCore: true,
-    credits: 4,
-    isActive: true,
-  },
-  {
-    id: "2",
-    name: "English",
-    code: "ENG",
-    gradeLevelId: "1",
-    gradeLevelName: "Grade 9",
-    departmentId: "1",
-    departmentName: "Languages",
-    isCore: true,
-    credits: 4,
-    isActive: true,
-  },
-  {
-    id: "3",
-    name: "Mathematics",
-    code: "MAT",
-    gradeLevelId: "1",
-    gradeLevelName: "Grade 9",
-    departmentId: "2",
-    departmentName: "Mathematics",
-    isCore: true,
-    credits: 5,
-    isActive: true,
-  },
-  {
-    id: "4",
-    name: "Physics",
-    code: "PHY",
-    gradeLevelId: "3",
-    gradeLevelName: "Grade 11",
-    departmentId: "3",
-    departmentName: "Natural Sciences",
-    isCore: false,
-    credits: 4,
-    isActive: true,
-  },
-  {
-    id: "5",
-    name: "Chemistry",
-    code: "CHM",
-    gradeLevelId: "3",
-    gradeLevelName: "Grade 11",
-    departmentId: "3",
-    departmentName: "Natural Sciences",
-    isCore: false,
-    credits: 4,
-    isActive: true,
-  },
-];
+import { useAuth } from "@/context/AuthContext";
+import { useSubjects, useCreateSubject, useUpdateSubject, useDeleteSubject } from "@/hooks/useAcademic";
+import type { Subject } from "@/types/api";
 
 const columns: Column<Subject>[] = [
   {
@@ -119,7 +46,9 @@ const columns: Column<Subject>[] = [
 ];
 
 export function AdminSubjectsPage() {
+  const { user } = useAuth();
   const { toast } = useToast();
+  const schoolId = user?.schoolId;
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState<string>("all");
   const [deptFilter, setDeptFilter] = useState<string>("all");
@@ -129,34 +58,93 @@ export function AdminSubjectsPage() {
   const [formData, setFormData] = useState({
     name: "",
     code: "",
-    gradeLevelId: "1",
-    departmentId: "1",
+    gradeLevelId: "",
+    departmentId: "",
     isCore: true,
     credits: 4,
     isActive: true,
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const filteredSubjects = mockSubjects.filter((s) => {
+  // Fetch grade levels for the filter and form
+  const gradeLevelOptions = [
+    { value: "", label: "Select Grade Level" },
+    { value: "1", label: "Grade 9" },
+    { value: "2", label: "Grade 10" },
+    { value: "3", label: "Grade 11" },
+    { value: "4", label: "Grade 12" },
+  ];
+
+  const departmentOptions = [
+    { value: "", label: "Select Department" },
+    { value: "1", label: "Languages" },
+    { value: "2", label: "Mathematics" },
+    { value: "3", label: "Natural Sciences" },
+    { value: "4", label: "Social Sciences" },
+    { value: "5", label: "Technology" },
+    { value: "6", label: "Arts & Physical Education" },
+  ];
+
+  // Fetch subjects for selected grade level
+  const { data: subjectsResponse, isLoading, error, refetch } = useSubjects(gradeFilter && gradeFilter !== "all" ? gradeFilter : "");
+  const createMutation = useCreateSubject();
+  const updateMutation = useUpdateSubject();
+  const deleteMutation = useDeleteSubject();
+
+  const subjects = subjectsResponse?.data || [];
+  const total = subjectsResponse?.meta?.total || subjects.length;
+
+  const filteredSubjects = subjects.filter((s) => {
     const matchesSearch = s.name.toLowerCase().includes(search.toLowerCase()) || s.code.toLowerCase().includes(search.toLowerCase());
-    const matchesGrade = gradeFilter === "all" || s.gradeLevelId === gradeFilter;
     const matchesDept = deptFilter === "all" || s.departmentId === deptFilter;
     const matchesType = typeFilter === "all" || (typeFilter === "core" && s.isCore) || (typeFilter === "elective" && !s.isCore);
-    return matchesSearch && matchesGrade && matchesDept && matchesType;
+    return matchesSearch && matchesDept && matchesType;
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingSubject) {
-      toast({ title: "Subject updated", description: `${formData.name} has been updated.` });
-    } else {
-      toast({ title: "Subject created", description: `${formData.name} has been added.` });
+    if (!gradeFilter || gradeFilter === "all") {
+      toast("Error", { description: "Please select a grade level first." });
+      return;
     }
-    setIsDialogOpen(false);
-    resetForm();
+    if (!formData.gradeLevelId) {
+      toast("Error", { description: "Please select a grade level." });
+      return;
+    }
+    if (!formData.departmentId) {
+      toast("Error", { description: "Please select a department." });
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const submitData = {
+        name: formData.name,
+        code: formData.code.toUpperCase(),
+        description: "",
+        isCore: formData.isCore,
+        credits: formData.credits,
+        isActive: formData.isActive,
+      };
+      if (editingSubject) {
+        await updateMutation.mutateAsync({ id: editingSubject.id, data: submitData });
+        toast("Subject updated", { description: `${formData.name} has been updated.` });
+      } else {
+        await createMutation.mutateAsync({ gradeLevelId: formData.gradeLevelId, data: submitData });
+        toast("Subject created", { description: `${formData.name} has been added.` });
+      }
+      setIsDialogOpen(false);
+      resetForm();
+      refetch();
+    } catch (err: any) {
+      toast("Error", { description: err?.response?.data?.message || "Failed to save subject" });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const resetForm = () => {
-    setFormData({ name: "", code: "", gradeLevelId: "1", departmentId: "1", isCore: true, credits: 4, isActive: true });
+    setFormData({ name: "", code: "", gradeLevelId: "", departmentId: "", isCore: true, credits: 4, isActive: true });
     setEditingSubject(null);
   };
 
@@ -166,7 +154,7 @@ export function AdminSubjectsPage() {
       name: subject.name,
       code: subject.code,
       gradeLevelId: subject.gradeLevelId,
-      departmentId: subject.departmentId,
+      departmentId: subject.departmentId || "",
       isCore: subject.isCore,
       credits: subject.credits,
       isActive: subject.isActive,
@@ -174,11 +162,27 @@ export function AdminSubjectsPage() {
     setIsDialogOpen(true);
   };
 
-  const handleDelete = (subject: Subject) => {
+  const handleDelete = async (subject: Subject) => {
     if (confirm(`Are you sure you want to delete ${subject.name}?`)) {
-      toast({ title: "Subject deleted", description: `${subject.name} has been removed.` });
+      try {
+        await deleteMutation.mutateAsync(subject.id);
+        toast("Subject deleted", { description: `${subject.name} has been removed.` });
+        refetch();
+      } catch (err: any) {
+        toast("Error", { description: err?.response?.data?.message || "Failed to delete subject" });
+      }
     }
   };
+
+  if (!schoolId) {
+    return (
+      <div className="space-y-6">
+        <div className="text-center py-12">
+          <div className="text-red-500">No school ID found. Please contact your administrator.</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -188,7 +192,7 @@ export function AdminSubjectsPage() {
         action={
           <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
             <DialogTrigger asChild>
-              <Button>
+              <Button disabled={!gradeFilter || gradeFilter === "all"}>
                 <Plus className="h-4 w-4 mr-2" />
                 Add Subject
               </Button>
@@ -227,13 +231,9 @@ export function AdminSubjectsPage() {
                     value={formData.gradeLevelId}
                     onChange={(e) => setFormData({ ...formData, gradeLevelId: e.target.value })}
                     required
-                    options={[
-                      { value: "1", label: "Grade 9" },
-                      { value: "2", label: "Grade 10" },
-                      { value: "3", label: "Grade 11" },
-                      { value: "4", label: "Grade 12" },
-                    ]}
+                    options={gradeLevelOptions}
                     icon={<GraduationCap className="h-4 w-4" />}
+                    disabled={!!editingSubject}
                   />
                   <FormField
                     label="Department"
@@ -242,14 +242,7 @@ export function AdminSubjectsPage() {
                     value={formData.departmentId}
                     onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
                     required
-                    options={[
-                      { value: "1", label: "Languages" },
-                      { value: "2", label: "Mathematics" },
-                      { value: "3", label: "Natural Sciences" },
-                      { value: "4", label: "Social Sciences" },
-                      { value: "5", label: "Technology" },
-                      { value: "6", label: "Arts & Physical Education" },
-                    ]}
+                    options={departmentOptions}
                     icon={<Award className="h-4 w-4" />}
                   />
                 </div>
@@ -293,10 +286,13 @@ export function AdminSubjectsPage() {
                   />
                 </div>
                 <DialogFooter>
-                  <Button type="button" variant="outline" onClick={resetForm}>
+                  <Button type="button" variant="outline" onClick={resetForm} disabled={isSubmitting}>
                     Cancel
                   </Button>
-                  <Button type="submit">{editingSubject ? "Update" : "Create"}</Button>
+                  <Button type="submit" disabled={isSubmitting || !gradeFilter || gradeFilter === "all"}>
+                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                    {editingSubject ? "Update" : "Create"}
+                  </Button>
                 </DialogFooter>
               </form>
             </DialogContent>
@@ -357,22 +353,35 @@ export function AdminSubjectsPage() {
         <DataTable
           data={filteredSubjects}
           columns={columns}
-          rowKey="id"
-          actions={[
-            { label: "Edit", icon: <Edit className="h-4 w-4" />, onClick: handleEdit },
-            { label: "Delete", icon: <Trash2 className="h-4 w-4" />, onClick: handleDelete, variant: "destructive" },
-          ]}
-          pagination={{
-            pageSize: 10,
-            showPageSizeSelector: true,
-          }}
-          emptyState={
-            <div className="py-12 text-center">
-              <p className="text-gray-500 dark:text-gray-400">No subjects found</p>
+          keyExtractor={(row) => row.id}
+          actions={(row) => (
+            <div className="flex items-center justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => handleEdit(row)} disabled={isLoading || isSubmitting}>
+                <Edit className="h-4 w-4" />
+              </Button>
+              <Button variant="destructive" size="sm" onClick={() => handleDelete(row)} disabled={isLoading || isSubmitting}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
             </div>
-          }
+          )}
+          pagination={{
+            page: 1,
+            pageSize: 10,
+            total,
+            onPageChange: () => {},
+            onPageSizeChange: () => {},
+            pageSizeOptions: [10, 25, 50, 100],
+          }}
+          emptyMessage={isLoading ? "Loading..." : "No subjects found. Select a grade level to view subjects."}
+          loading={isLoading}
         />
       </div>
+
+      {error && (
+        <div className="text-red-500 text-center py-4">
+          Failed to load subjects: {error.message}
+        </div>
+      )}
     </div>
   );
 }

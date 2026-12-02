@@ -263,3 +263,8 @@ export const useExportEnrollment = () => {
     },
   });
 };
+
+// ============================================
+// FINANCE REPORTS — defined in useFinance.ts
+// (removed from here to avoid duplicate exports)
+// ============================================

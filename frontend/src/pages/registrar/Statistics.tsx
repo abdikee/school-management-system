@@ -1,112 +1,113 @@
 import { useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { LoadingState, ErrorState, EmptyState } from "@/components/feedback/Feedback";
-import { DataTable, type Column } from "@/components/tables/DataTable";
-import { reportsApi } from "@/services/api";
-import { Users, UserPlus, ArrowRightLeft, LogOut } from "lucide-react";
-
-interface GradeEnrollmentRow {
-  id: string;
-  grade: string;
-  total: number;
-  male: number;
-  female: number;
-  newThisYear: number;
-}
+import { LoadingState, ErrorState } from "@/components/feedback/Feedback";
+import { StatCard } from "@/components/charts/Charts";
+import { usersApi, academicApi, reportsApi } from "@/services/api";
+import { useAuth } from "@/hooks/useAuth";
+import { Users, UserCheck, ClipboardList, ArrowRightLeft, LogOut, GraduationCap } from "lucide-react";
 
 export function RegistrarStatistics() {
-  const { data: enrollment, isLoading, error, refetch } = useQuery({
-    queryKey: ["registrar-statistics"],
-    queryFn: () => reportsApi.getEnrollmentReport(),
+  const { user } = useAuth();
+  const schoolId = (user as any)?.schoolId ?? "";
+
+  const { data: studentsData, isLoading: sLoading } = useQuery({
+    queryKey: ["stats-students"],
+    queryFn: () => usersApi.getStudents({ take: 1 }),
   });
 
-  const columns: Column<GradeEnrollmentRow>[] = [
-    { key: "grade", header: "Grade Level", sortable: true },
-    { key: "total", header: "Total Students", sortable: true, align: "center" },
-    { key: "male", header: "Male", align: "center" },
-    { key: "female", header: "Female", align: "center" },
-    { key: "newThisYear", header: "New This Year", align: "center" },
+  const { data: admissionsData, isLoading: aLoading } = useQuery({
+    queryKey: ["stats-admissions"],
+    queryFn: () => usersApi.getAdmissions({ take: 1 }),
+  });
+
+  const { data: submittedData } = useQuery({
+    queryKey: ["stats-submitted"],
+    queryFn: () => usersApi.getAdmissions({ status: "SUBMITTED", take: 1 }),
+  });
+
+  const { data: approvedData } = useQuery({
+    queryKey: ["stats-approved"],
+    queryFn: () => usersApi.getAdmissions({ status: "APPROVED", take: 1 }),
+  });
+
+  const { data: transferData } = useQuery({
+    queryKey: ["stats-transfers"],
+    queryFn: () => usersApi.getTransferRequests({ take: 1 }),
+  });
+
+  const { data: withdrawalData } = useQuery({
+    queryKey: ["stats-withdrawals"],
+    queryFn: () => usersApi.getWithdrawalRequests({ take: 1 }),
+  });
+
+  const { data: parentsData } = useQuery({
+    queryKey: ["stats-parents"],
+    queryFn: () => usersApi.getParents({ take: 1 }),
+  });
+
+  const { data: enrollmentData } = useQuery({
+    queryKey: ["stats-enrollment"],
+    queryFn: () => usersApi.getEnrollmentHistory({ take: 1 }),
+  });
+
+  const { data: gradeLevelsData } = useQuery({
+    queryKey: ["grade-levels-stats", schoolId],
+    queryFn: () => academicApi.getGradeLevels(schoolId),
+    enabled: !!schoolId,
+  });
+
+  const isLoading = sLoading || aLoading;
+
+  if (isLoading) return <LoadingState message="Loading statistics…" />;
+
+  const stats = [
+    { title: "Total Students", value: String(studentsData?.meta?.total ?? 0), icon: <Users className="h-6 w-6" />, color: "blue" as const },
+    { title: "Total Guardians", value: String((parentsData as any)?.meta?.total ?? 0), icon: <UserCheck className="h-6 w-6" />, color: "green" as const },
+    { title: "Total Applications", value: String(admissionsData?.total ?? 0), icon: <ClipboardList className="h-6 w-6" />, color: "violet" as const },
+    { title: "Pending Review", value: String(submittedData?.total ?? 0), icon: <ClipboardList className="h-6 w-6" />, color: "amber" as const },
+    { title: "Approved This Year", value: String(approvedData?.total ?? 0), icon: <GraduationCap className="h-6 w-6" />, color: "green" as const },
+    { title: "Transfer Requests", value: String(transferData?.total ?? 0), icon: <ArrowRightLeft className="h-6 w-6" />, color: "blue" as const },
+    { title: "Withdrawal Requests", value: String(withdrawalData?.total ?? 0), icon: <LogOut className="h-6 w-6" />, color: "red" as const },
+    { title: "Enrollment Records", value: String(enrollmentData?.total ?? 0), icon: <Users className="h-6 w-6" />, color: "violet" as const },
   ];
 
-  const gradeRows: GradeEnrollmentRow[] = (enrollment?.byGradeLevel ?? []).map(
-    (gl: any, i: number) => ({
-      id: gl.gradeLevelId ?? String(i),
-      grade: gl.gradeLevelName ?? `Grade ${i + 1}`,
-      total: gl.studentCount ?? 0,
-      male: gl.maleCount ?? 0,
-      female: gl.femaleCount ?? 0,
-      newThisYear: 0,
-    })
-  );
-
-  const totalEnrolled = enrollment?.totalStudents ?? 0;
-
-  const statCards = [
-    {
-      title: "Total Enrolled",
-      value: totalEnrolled,
-      icon: <Users className="h-6 w-6 text-green-600" />,
-      bg: "bg-green-50 dark:bg-green-900/20",
-    },
-    {
-      title: "New This Year",
-      value: 0,
-      icon: <UserPlus className="h-6 w-6 text-blue-600" />,
-      bg: "bg-blue-50 dark:bg-blue-900/20",
-    },
-    {
-      title: "Transfers In/Out",
-      value: 0,
-      icon: <ArrowRightLeft className="h-6 w-6 text-amber-600" />,
-      bg: "bg-amber-50 dark:bg-amber-900/20",
-    },
-    {
-      title: "Withdrawals",
-      value: 0,
-      icon: <LogOut className="h-6 w-6 text-red-600" />,
-      bg: "bg-red-50 dark:bg-red-900/20",
-    },
-  ];
-
-  if (isLoading) return <LoadingState message="Loading enrollment statistics..." />;
-  if (error) return <ErrorState message="Failed to load statistics" onRetry={refetch} />;
+  const gradeLevels = (gradeLevelsData as any)?.data ?? [];
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Enrollment Statistics"
-        description="Overview of enrollment figures across all grades"
-      />
+      <PageHeader title="Registrar Statistics" description="Overview of admissions, enrollment, and student records" />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {statCards.map((card) => (
-          <div
-            key={card.title}
-            className={`${card.bg} rounded-lg border border-gray-200 dark:border-gray-700 p-4 flex items-center gap-4`}
-          >
-            <div className="p-2 bg-white dark:bg-gray-800 rounded-lg shadow-sm">{card.icon}</div>
-            <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">{card.title}</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{card.value}</p>
-            </div>
-          </div>
-        ))}
+        {stats.map((s, i) => <StatCard key={i} {...s} />)}
       </div>
 
-      <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-          Enrollment by Grade
-        </h2>
-        {gradeRows.length === 0 ? (
-          <EmptyState title="No enrollment data" description="Enrollment data will appear here" illustration="users" />
-        ) : (
-          <DataTable
-            data={gradeRows}
-            columns={columns}
-            keyExtractor={(r) => r.id}
-            emptyMessage="No enrollment data"
-          />
-        )}
+      {gradeLevels.length > 0 && (
+        <div className="rounded-lg border bg-white dark:bg-gray-900 p-6">
+          <h3 className="text-lg font-semibold mb-4">Grade Levels</h3>
+          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+            {gradeLevels.map((g: any) => (
+              <div key={g.id} className="rounded-lg border p-4 text-center">
+                <p className="text-2xl font-bold text-emerald-600">{g._count?.students ?? "—"}</p>
+                <p className="text-sm text-gray-600 mt-1">{g.name}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-lg border bg-white dark:bg-gray-900 p-6">
+        <h3 className="text-lg font-semibold mb-4">Application Status Breakdown</h3>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            { label: "Submitted / Under Review", value: submittedData?.total ?? 0, color: "bg-blue-100 text-blue-800" },
+            { label: "Approved", value: approvedData?.total ?? 0, color: "bg-green-100 text-green-800" },
+            { label: "Total Applications", value: admissionsData?.total ?? 0, color: "bg-purple-100 text-purple-800" },          ].map((item, i) => (
+            <div key={i} className={`rounded-lg p-4 ${item.color}`}>
+              <p className="text-3xl font-bold">{item.value}</p>
+              <p className="text-sm mt-1">{item.label}</p>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

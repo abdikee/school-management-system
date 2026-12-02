@@ -6,72 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Search, Edit, Trash2, Users, GraduationCap, GitBranch, Building2 } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Users, GraduationCap, GitBranch, Building2, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/useToast";
-
-interface Class {
-  id: string;
-  name: string;
-  gradeLevelId: string;
-  gradeLevelName: string;
-  streamId?: string;
-  streamName?: string;
-  homeroomTeacherId?: string;
-  homeroomTeacherName?: string;
-  capacity: number;
-  currentEnrollment: number;
-  academicYearId: string;
-  academicYearName: string;
-  isActive: boolean;
-}
-
-const mockClasses: Class[] = [
-  {
-    id: "1",
-    name: "9A",
-    gradeLevelId: "1",
-    gradeLevelName: "Grade 9",
-    streamId: "",
-    streamName: "",
-    homeroomTeacherId: "t1",
-    homeroomTeacherName: "Mr. Yohannes Bekele",
-    capacity: 45,
-    currentEnrollment: 42,
-    academicYearId: "1",
-    academicYearName: "2024-2025",
-    isActive: true,
-  },
-  {
-    id: "2",
-    name: "9B",
-    gradeLevelId: "1",
-    gradeLevelName: "Grade 9",
-    streamId: "",
-    streamName: "",
-    homeroomTeacherId: "t2",
-    homeroomTeacherName: "Ms. Tigist Haile",
-    capacity: 45,
-    currentEnrollment: 44,
-    academicYearId: "1",
-    academicYearName: "2024-2025",
-    isActive: true,
-  },
-  {
-    id: "3",
-    name: "11NS-A",
-    gradeLevelId: "3",
-    gradeLevelName: "Grade 11",
-    streamId: "1",
-    streamName: "Natural Science",
-    homeroomTeacherId: "t3",
-    homeroomTeacherName: "Dr. Alemayehu Tadesse",
-    capacity: 40,
-    currentEnrollment: 38,
-    academicYearId: "1",
-    academicYearName: "2024-2025",
-    isActive: true,
-  },
-];
+import { useAuth } from "@/context/AuthContext";
+import { useClasses, useCreateClass, useUpdateClass, useDeleteClass } from "@/hooks/useAcademic";
+import { useTeachers } from "@/hooks/useUsers";
+import type { Class, Teacher } from "@/types/api";
 
 const columns: Column<Class>[] = [
   {
@@ -80,26 +20,30 @@ const columns: Column<Class>[] = [
     render: (value, row) => (
       <div>
         <div className="font-medium">{value}</div>
-        <div className="text-sm text-gray-500 dark:text-gray-400">{row.gradeLevelName}{row.streamName ? ` • ${row.streamName}` : ""}</div>
+        <div className="text-sm text-gray-500 dark:text-gray-400">{row.gradeLevel?.name || `Grade ${row.gradeLevelId}`}{row.streamName ? ` • ${row.streamName}` : ""}</div>
       </div>
     ),
   },
-  { key: "academicYearName", header: "Academic Year" },
-  { key: "homeroomTeacherName", header: "Homeroom Teacher" },
+  { key: "academicYear?.name", header: "Academic Year" },
+  { key: "homeroomTeacher?.user?.firstName", header: "Homeroom Teacher" },
   {
-    key: "currentEnrollment",
+    key: "_count?.students",
     header: "Enrollment",
-    render: (value, row) => (
-      <div>
-        <div className="font-medium">{value} / {row.capacity}</div>
-        <div className="w-32 bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
-          <div
-            className="bg-blue-600 h-1.5 rounded-full"
-            style={{ width: `${Math.min((value / row.capacity) * 100, 100)}%` }}
-          />
+    render: (value, row) => {
+      const current = row._count?.students || value || 0;
+      const capacity = row.capacity || 45;
+      return (
+        <div>
+          <div className="font-medium">{current} / {capacity}</div>
+          <div className="w-32 bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
+            <div
+              className="bg-blue-600 h-1.5 rounded-full"
+              style={{ width: `${Math.min((current / capacity) * 100, 100)}%` }}
+            />
+          </div>
         </div>
-      </div>
-    ),
+      );
+    },
   },
   {
     key: "isActive",
@@ -113,7 +57,9 @@ const columns: Column<Class>[] = [
 ];
 
 export function AdminClassesPage() {
+  const { user } = useAuth();
   const { toast } = useToast();
+  const schoolId = user?.schoolId;
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState<string>("all");
   const [streamFilter, setStreamFilter] = useState<string>("all");
@@ -122,15 +68,54 @@ export function AdminClassesPage() {
   const [editingClass, setEditingClass] = useState<Class | null>(null);
   const [formData, setFormData] = useState({
     name: "",
-    gradeLevelId: "1",
+    gradeLevelId: "",
     streamId: "",
     homeroomTeacherId: "",
     capacity: 45,
-    academicYearId: "1",
+    academicYearId: "",
     isActive: true,
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const filteredClasses = mockClasses.filter((c) => {
+  // Fetch academic years for the filter and form
+  const academicYearOptions = [
+    { value: "", label: "Select Academic Year" },
+    { value: "1", label: "2024-2025" },
+    { value: "2", label: "2023-2024" },
+    { value: "3", label: "2025-2026" },
+  ];
+
+  const gradeLevelOptions = [
+    { value: "", label: "Select Grade Level" },
+    { value: "1", label: "Grade 9" },
+    { value: "2", label: "Grade 10" },
+    { value: "3", label: "Grade 11" },
+    { value: "4", label: "Grade 12" },
+  ];
+
+  const streamOptions = [
+    { value: "", label: "None (Grades 9-10)" },
+    { value: "1", label: "Natural Science" },
+    { value: "2", label: "Social Science" },
+  ];
+
+  // Fetch classes with filters
+  const { data: classesResponse, isLoading, error, refetch } = useClasses({
+    gradeLevelId: gradeFilter && gradeFilter !== "all" ? gradeFilter : undefined,
+    academicYearId: yearFilter && yearFilter !== "all" ? yearFilter : undefined,
+    search: search || undefined,
+  });
+  const createMutation = useCreateClass();
+  const updateMutation = useUpdateClass();
+  const deleteMutation = useDeleteClass();
+
+  // Fetch teachers for homeroom teacher dropdown
+  const { data: teachersData, isLoading: teachersLoading } = useTeachers({ take: 200 });
+
+  const classes = classesResponse?.data || [];
+  const total = classesResponse?.meta?.total || classes.length;
+
+  const filteredClasses = classes.filter((c) => {
     const matchesSearch = c.name.toLowerCase().includes(search.toLowerCase());
     const matchesGrade = gradeFilter === "all" || c.gradeLevelId === gradeFilter;
     const matchesStream = streamFilter === "all" || c.streamId === streamFilter;
@@ -138,19 +123,50 @@ export function AdminClassesPage() {
     return matchesSearch && matchesGrade && matchesStream && matchesYear;
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingClass) {
-      toast("Class updated", { description: `${formData.name} has been updated.` });
-    } else {
-      toast("Class created", { description: `${formData.name} has been added.` });
+    if (!schoolId) {
+      toast("Error", { description: "School ID not found. Please contact administrator." });
+      return;
     }
-    setIsDialogOpen(false);
-    resetForm();
+    if (!formData.gradeLevelId) {
+      toast("Error", { description: "Please select a grade level." });
+      return;
+    }
+    if (!formData.academicYearId) {
+      toast("Error", { description: "Please select an academic year." });
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const submitData = {
+        name: formData.name,
+        gradeLevelId: formData.gradeLevelId,
+        academicYearId: formData.academicYearId,
+        homeroomTeacherId: formData.homeroomTeacherId || undefined,
+        capacity: formData.capacity,
+        isActive: formData.isActive,
+      };
+      if (editingClass) {
+        await updateMutation.mutateAsync({ id: editingClass.id, data: submitData });
+        toast("Class updated", { description: `${formData.name} has been updated.` });
+      } else {
+        await createMutation.mutateAsync(submitData);
+        toast("Class created", { description: `${formData.name} has been added.` });
+      }
+      setIsDialogOpen(false);
+      resetForm();
+      refetch();
+    } catch (err: any) {
+      toast("Error", { description: err?.response?.data?.message || "Failed to save class" });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const resetForm = () => {
-    setFormData({ name: "", gradeLevelId: "1", streamId: "", homeroomTeacherId: "", capacity: 45, academicYearId: "1", isActive: true });
+    setFormData({ name: "", gradeLevelId: "", streamId: "", homeroomTeacherId: "", capacity: 45, academicYearId: "", isActive: true });
     setEditingClass(null);
   };
 
@@ -168,11 +184,27 @@ export function AdminClassesPage() {
     setIsDialogOpen(true);
   };
 
-  const handleDelete = (cls: Class) => {
+  const handleDelete = async (cls: Class) => {
     if (confirm(`Are you sure you want to delete ${cls.name}?`)) {
-      toast("Class deleted", { description: `${cls.name} has been removed.` });
+      try {
+        await deleteMutation.mutateAsync(cls.id);
+        toast("Class deleted", { description: `${cls.name} has been removed.` });
+        refetch();
+      } catch (err: any) {
+        toast("Error", { description: err?.response?.data?.message || "Failed to delete class" });
+      }
     }
   };
+
+  if (!schoolId) {
+    return (
+      <div className="space-y-6">
+        <div className="text-center py-12">
+          <div className="text-red-500">No school ID found. Please contact your administrator.</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -209,11 +241,7 @@ export function AdminClassesPage() {
                     value={formData.academicYearId}
                     onChange={(e) => setFormData({ ...formData, academicYearId: e.target.value })}
                     required
-                    options={[
-                      { value: "1", label: "2024-2025" },
-                      { value: "2", label: "2023-2024" },
-                      { value: "3", label: "2025-2026" },
-                    ]}
+                    options={academicYearOptions}
                     icon={<Building2 className="h-4 w-4" />}
                   />
                 </div>
@@ -225,12 +253,7 @@ export function AdminClassesPage() {
                     value={formData.gradeLevelId}
                     onChange={(e) => setFormData({ ...formData, gradeLevelId: e.target.value })}
                     required
-                    options={[
-                      { value: "1", label: "Grade 9" },
-                      { value: "2", label: "Grade 10" },
-                      { value: "3", label: "Grade 11" },
-                      { value: "4", label: "Grade 12" },
-                    ]}
+                    options={gradeLevelOptions}
                     icon={<GraduationCap className="h-4 w-4" />}
                   />
                   <FormField
@@ -239,11 +262,7 @@ export function AdminClassesPage() {
                     as="select"
                     value={formData.streamId}
                     onChange={(e) => setFormData({ ...formData, streamId: e.target.value })}
-                    options={[
-                      { value: "", label: "None (Grades 9-10)" },
-                      { value: "1", label: "Natural Science" },
-                      { value: "2", label: "Social Science" },
-                    ]}
+                    options={streamOptions}
                     icon={<GitBranch className="h-4 w-4" />}
                   />
                 </div>
@@ -251,10 +270,18 @@ export function AdminClassesPage() {
                   <FormField
                     label="Homeroom Teacher"
                     name="homeroomTeacherId"
+                    as="select"
                     value={formData.homeroomTeacherId}
                     onChange={(e) => setFormData({ ...formData, homeroomTeacherId: e.target.value })}
-                    placeholder="Teacher ID (optional)"
+                    options={[
+                      { value: "", label: "No homeroom teacher assigned" },
+                      ...(teachersData?.data || []).map((t: Teacher) => ({
+                        value: t.id,
+                        label: t.user ? `${t.user.firstName} ${t.user.lastName}` : "Unknown Teacher",
+                      })),
+                    ]}
                     icon={<Users className="h-4 w-4" />}
+                    disabled={teachersLoading}
                   />
                   <FormField
                     label="Capacity"
@@ -282,10 +309,13 @@ export function AdminClassesPage() {
                   icon={<Users className="h-4 w-4" />}
                 />
                 <DialogFooter>
-                  <Button type="button" variant="outline" onClick={resetForm}>
+                  <Button type="button" variant="outline" onClick={resetForm} disabled={isSubmitting}>
                     Cancel
                   </Button>
-                  <Button type="submit">{editingClass ? "Update" : "Create"}</Button>
+                  <Button type="submit" disabled={isSubmitting}>
+                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                    {editingClass ? "Update" : "Create"}
+                  </Button>
                 </DialogFooter>
               </form>
             </DialogContent>
@@ -344,22 +374,35 @@ export function AdminClassesPage() {
         <DataTable
           data={filteredClasses}
           columns={columns}
-          rowKey="id"
-          actions={[
-            { label: "Edit", icon: <Edit className="h-4 w-4" />, onClick: handleEdit },
-            { label: "Delete", icon: <Trash2 className="h-4 w-4" />, onClick: handleDelete, variant: "destructive" },
-          ]}
-          pagination={{
-            pageSize: 10,
-            showPageSizeSelector: true,
-          }}
-          emptyState={
-            <div className="py-12 text-center">
-              <p className="text-gray-500 dark:text-gray-400">No classes found</p>
+          keyExtractor={(row) => row.id}
+          actions={(row) => (
+            <div className="flex items-center justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => handleEdit(row)} disabled={isLoading || isSubmitting}>
+                <Edit className="h-4 w-4" />
+              </Button>
+              <Button variant="destructive" size="sm" onClick={() => handleDelete(row)} disabled={isLoading || isSubmitting}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
             </div>
-          }
+          )}
+          pagination={{
+            page: 1,
+            pageSize: 10,
+            total,
+            onPageChange: () => {},
+            onPageSizeChange: () => {},
+            pageSizeOptions: [10, 25, 50, 100],
+          }}
+          emptyMessage={isLoading ? "Loading..." : "No classes found"}
+          loading={isLoading}
         />
       </div>
+
+      {error && (
+        <div className="text-red-500 text-center py-4">
+          Failed to load classes: {error.message}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { reportsApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/charts/Charts";
+import { StatCard, type StatCardProps } from "@/components/charts/Charts";
 import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
-import { Users, Award, Calendar, DollarSign, FileText, BookOpen } from "lucide-react";
+import { Users, Award, Calendar, DollarSign, FileText, BookOpen, ClipboardList } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 
@@ -20,7 +20,7 @@ export function ParentDashboard() {
 
   const childrenCount = dashboard?.children?.length || 0;
 
-  const stats = [
+  const stats: StatCardProps[] = [
     {
       title: "Linked Children",
       value: childrenCount,

@@ -11,6 +11,8 @@ export interface FormFieldProps {
   label: string;
   name: string;
   type?: "text" | "email" | "password" | "number" | "tel" | "url" | "date" | "datetime-local" | "time" | "textarea" | "select" | "checkbox" | "switch";
+  /** Alias for type="textarea" */
+  as?: "textarea" | "select";
   placeholder?: string;
   required?: boolean;
   disabled?: boolean;
@@ -19,7 +21,17 @@ export interface FormFieldProps {
   value?: any;
   onChange?: (value: any) => void;
   onBlur?: () => void;
-  options?: { value: string; label: string }[];
+  options?: ReadonlyArray<{ value: string; label: string }>;
+  /** Leading icon node rendered inside the field wrapper */
+  icon?: ReactNode;
+  /** Number of rows for textarea */
+  rows?: number;
+  /** min/max for number inputs */
+  min?: number;
+  max?: number;
+  maxLength?: number;
+  /** Whether the checkbox/switch is checked */
+  checked?: boolean;
   className?: string;
   inputClassName?: string;
   labelClassName?: string;
@@ -27,8 +39,12 @@ export interface FormFieldProps {
 }
 
 export const FormField = forwardRef<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, FormFieldProps>(
-  ({ label, name, type = "text", placeholder, required, disabled, error, hint, value, onChange, onBlur, options, className, inputClassName, labelClassName, children }, ref) => {
+  ({ label, name, type: typeProp = "text", as, placeholder, required, disabled, error, hint, value, onChange, onBlur, options, icon, rows, min, max, maxLength, checked, className, inputClassName, labelClassName, children }, ref) => {
     const id = `form-field-${name}`;
+    // Support `as` alias: "textarea" -> type textarea, "select" -> type select
+    const type = as === "textarea" ? "textarea" : as === "select" ? "select" : typeProp;
+    // Support checked prop for checkbox/switch
+    const resolvedValue = (type === "checkbox" || type === "switch") && checked !== undefined ? checked : value;
 
     const renderInput = () => {
       switch (type) {
@@ -42,6 +58,7 @@ export const FormField = forwardRef<HTMLInputElement | HTMLTextAreaElement | HTM
               required={required}
               disabled={disabled}
               value={value || ""}
+              rows={rows}
               onChange={e => onChange?.(e.target.value)}
               onBlur={onBlur}
               className={cn("w-full", inputClassName)}
@@ -75,7 +92,7 @@ export const FormField = forwardRef<HTMLInputElement | HTMLTextAreaElement | HTM
               <Checkbox
                 id={id}
                 name={name}
-                checked={value}
+                checked={resolvedValue}
                 onCheckedChange={onChange}
                 disabled={disabled}
                 required={required}
@@ -90,7 +107,7 @@ export const FormField = forwardRef<HTMLInputElement | HTMLTextAreaElement | HTM
               <Switch
                 id={id}
                 name={name}
-                checked={value}
+                checked={resolvedValue}
                 onCheckedChange={onChange}
                 disabled={disabled}
                 className={inputClassName}
@@ -100,21 +117,31 @@ export const FormField = forwardRef<HTMLInputElement | HTMLTextAreaElement | HTM
           );
         default:
           return (
-            <Input
-              ref={ref as any}
-              id={id}
-              name={name}
-              type={type}
-              placeholder={placeholder}
-              required={required}
-              disabled={disabled}
-              value={value || ""}
-              onChange={e => onChange?.(e.target.value)}
-              onBlur={onBlur}
-              className={cn("w-full", inputClassName)}
-              aria-invalid={!!error}
-              aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-            />
+            <div className={cn("relative", icon && "flex items-center")}>
+              {icon && (
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
+                  {icon}
+                </span>
+              )}
+              <Input
+                ref={ref as any}
+                id={id}
+                name={name}
+                type={type}
+                placeholder={placeholder}
+                required={required}
+                disabled={disabled}
+                value={value || ""}
+                min={min}
+                max={max}
+                maxLength={maxLength}
+                onChange={e => onChange?.(e.target.value)}
+                onBlur={onBlur}
+                className={cn("w-full", icon && "pl-10", inputClassName)}
+                aria-invalid={!!error}
+                aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+              />
+            </div>
           );
       }
     };

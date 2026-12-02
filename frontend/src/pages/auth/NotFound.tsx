@@ -17,7 +17,7 @@ export function NotFound() {
           The page you're looking for doesn't exist or has been moved. Please check the URL or navigate using the links below.
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
-          <Button variant="primary" asChild>
+          <Button variant="default" asChild>
             <Link to="/dashboard" className="flex items-center gap-2">
               <Home className="h-4 w-4" />
               Go to Dashboard

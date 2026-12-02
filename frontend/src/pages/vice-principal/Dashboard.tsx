@@ -1,12 +1,12 @@
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/charts/Charts";
-import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
-import { AlertTriangle, ClipboardList, Users, Award, Calendar, FileText, TrendingUp } from "lucide-react";
+import { StatCard, StatCardProps } from "@/components/charts/Charts";
+import { EmptyState } from "@/components/feedback/Feedback";
+import { AlertTriangle, ClipboardList, Users, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 
 export function VicePrincipalDashboard() {
-  const stats = [
+  const stats: StatCardProps[] = [
     {
       title: "Discipline Cases",
       value: 0,
@@ -83,7 +83,7 @@ export function VicePrincipalDashboard() {
           <EmptyState
             title="No recent cases"
             description="Discipline cases will appear here"
-            illustration="alert"
+            illustration="inbox"
           />
         </div>
         <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">

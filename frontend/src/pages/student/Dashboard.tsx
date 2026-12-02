@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { reportsApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/charts/Charts";
+import { StatCard, type StatCardProps } from "@/components/charts/Charts";
 import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
 import { Award, ClipboardList, Calendar, DollarSign, FileText, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export function StudentDashboard() {
     return <LoadingState message="Loading dashboard..." />;
   }
 
-  const stats = [
+  const stats: StatCardProps[] = [
     {
       title: "Attendance Rate",
       value: `${dashboard?.attendance?.rate || 0}%`,

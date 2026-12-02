@@ -6,102 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Search, Edit, Trash2, Users, GraduationCap, Building2, Hash } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Users, GraduationCap, Building2, Hash, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/useToast";
+import { useAuth } from "@/context/AuthContext";
+import { useClasses, useCreateClass, useUpdateClass, useDeleteClass } from "@/hooks/useAcademic";
+import type { Class } from "@/types/api";
 
-interface Section {
-  id: string;
-  name: string;
-  gradeLevelId: string;
+interface Section extends Class {
   gradeLevelName: string;
-  classId?: string;
-  className?: string;
-  capacity: number;
-  currentEnrollment: number;
-  homeroomTeacherId?: string;
-  homeroomTeacherName?: string;
-  academicYearId: string;
   academicYearName: string;
-  isActive: boolean;
+  homeroomTeacherName?: string;
 }
-
-const mockSections: Section[] = [
-  {
-    id: "1",
-    name: "9A",
-    gradeLevelId: "1",
-    gradeLevelName: "Grade 9",
-    classId: "1",
-    className: "9A",
-    capacity: 45,
-    currentEnrollment: 42,
-    homeroomTeacherId: "t1",
-    homeroomTeacherName: "Mr. Yohannes Bekele",
-    academicYearId: "1",
-    academicYearName: "2024-2025",
-    isActive: true,
-  },
-  {
-    id: "2",
-    name: "9B",
-    gradeLevelId: "1",
-    gradeLevelName: "Grade 9",
-    classId: "2",
-    className: "9B",
-    capacity: 45,
-    currentEnrollment: 44,
-    homeroomTeacherId: "t2",
-    homeroomTeacherName: "Ms. Tigist Haile",
-    academicYearId: "1",
-    academicYearName: "2024-2025",
-    isActive: true,
-  },
-  {
-    id: "3",
-    name: "10A",
-    gradeLevelId: "2",
-    gradeLevelName: "Grade 10",
-    classId: "3",
-    className: "10A",
-    capacity: 45,
-    currentEnrollment: 40,
-    homeroomTeacherId: "t3",
-    homeroomTeacherName: "Dr. Alemayehu Tadesse",
-    academicYearId: "1",
-    academicYearName: "2024-2025",
-    isActive: true,
-  },
-  {
-    id: "4",
-    name: "11NS-A",
-    gradeLevelId: "3",
-    gradeLevelName: "Grade 11",
-    classId: "4",
-    className: "11NS-A",
-    capacity: 40,
-    currentEnrollment: 38,
-    homeroomTeacherId: "t4",
-    homeroomTeacherName: "Mr. Dawit Mulugeta",
-    academicYearId: "1",
-    academicYearName: "2024-2025",
-    isActive: true,
-  },
-  {
-    id: "5",
-    name: "12NS-A",
-    gradeLevelId: "4",
-    gradeLevelName: "Grade 12",
-    classId: "5",
-    className: "12NS-A",
-    capacity: 40,
-    currentEnrollment: 35,
-    homeroomTeacherId: "t5",
-    homeroomTeacherName: "Ms. Selamawit Haile",
-    academicYearId: "1",
-    academicYearName: "2024-2025",
-    isActive: true,
-  },
-];
 
 const columns: Column<Section>[] = [
   {
@@ -117,19 +32,23 @@ const columns: Column<Section>[] = [
   { key: "academicYearName", header: "Academic Year" },
   { key: "homeroomTeacherName", header: "Homeroom Teacher" },
   {
-    key: "currentEnrollment",
+    key: "_count?.students",
     header: "Enrollment",
-    render: (value, row) => (
-      <div>
-        <div className="font-medium">{value} / {row.capacity}</div>
-        <div className="w-32 bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
-          <div
-            className="bg-blue-600 h-1.5 rounded-full"
-            style={{ width: `${Math.min((value / row.capacity) * 100, 100)}%` }}
-          />
+    render: (value, row) => {
+      const current = row._count?.students || value || 0;
+      const capacity = row.capacity || 45;
+      return (
+        <div>
+          <div className="font-medium">{current} / {capacity}</div>
+          <div className="w-32 bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
+            <div
+              className="bg-blue-600 h-1.5 rounded-full"
+              style={{ width: `${Math.min((current / capacity) * 100, 100)}%` }}
+            />
+          </div>
         </div>
-      </div>
-    ),
+      );
+    },
   },
   {
     key: "isActive",
@@ -143,7 +62,9 @@ const columns: Column<Section>[] = [
 ];
 
 export function AdminSectionsPage() {
+  const { user } = useAuth();
   const { toast } = useToast();
+  const schoolId = user?.schoolId;
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState<string>("all");
   const [yearFilter, setYearFilter] = useState<string>("all");
@@ -151,34 +72,102 @@ export function AdminSectionsPage() {
   const [editingSection, setEditingSection] = useState<Section | null>(null);
   const [formData, setFormData] = useState({
     name: "",
-    gradeLevelId: "1",
-    classId: "",
+    gradeLevelId: "",
     homeroomTeacherId: "",
     capacity: 45,
-    academicYearId: "1",
+    academicYearId: "",
     isActive: true,
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const filteredSections = mockSections.filter((s) => {
+  // Fetch academic years for the filter and form
+  const academicYearOptions = [
+    { value: "", label: "Select Academic Year" },
+    { value: "1", label: "2024-2025" },
+    { value: "2", label: "2023-2024" },
+    { value: "3", label: "2025-2026" },
+  ];
+
+  const gradeLevelOptions = [
+    { value: "", label: "Select Grade Level" },
+    { value: "1", label: "Grade 9" },
+    { value: "2", label: "Grade 10" },
+    { value: "3", label: "Grade 11" },
+    { value: "4", label: "Grade 12" },
+  ];
+
+  // Fetch classes/sections with filters
+  const { data: classesResponse, isLoading, error, refetch } = useClasses({
+    gradeLevelId: gradeFilter && gradeFilter !== "all" ? gradeFilter : undefined,
+    academicYearId: yearFilter && yearFilter !== "all" ? yearFilter : undefined,
+    search: search || undefined,
+  });
+  const createMutation = useCreateClass();
+  const updateMutation = useUpdateClass();
+  const deleteMutation = useDeleteClass();
+
+  const sections = (classesResponse?.data || []).map(cls => ({
+    ...cls,
+    gradeLevelName: cls.gradeLevel?.name || `Grade ${cls.gradeLevelId}`,
+    academicYearName: cls.academicYear?.name || cls.academicYearId,
+    homeroomTeacherName: cls.homeroomTeacher?.user?.firstName
+      ? `${cls.homeroomTeacher.user.firstName} ${cls.homeroomTeacher.user.lastName}`
+      : cls.homeroomTeacherId || "Unassigned",
+  })) as Section[];
+
+  const total = classesResponse?.meta?.total || sections.length;
+
+  const filteredSections = sections.filter((s) => {
     const matchesSearch = s.name.toLowerCase().includes(search.toLowerCase());
     const matchesGrade = gradeFilter === "all" || s.gradeLevelId === gradeFilter;
     const matchesYear = yearFilter === "all" || s.academicYearId === yearFilter;
     return matchesSearch && matchesGrade && matchesYear;
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingSection) {
-      toast({ title: "Section updated", description: `${formData.name} has been updated.` });
-    } else {
-      toast({ title: "Section created", description: `${formData.name} has been added.` });
+    if (!schoolId) {
+      toast("Error", { description: "School ID not found. Please contact administrator." });
+      return;
     }
-    setIsDialogOpen(false);
-    resetForm();
+    if (!formData.gradeLevelId) {
+      toast("Error", { description: "Please select a grade level." });
+      return;
+    }
+    if (!formData.academicYearId) {
+      toast("Error", { description: "Please select an academic year." });
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const submitData = {
+        name: formData.name,
+        gradeLevelId: formData.gradeLevelId,
+        academicYearId: formData.academicYearId,
+        homeroomTeacherId: formData.homeroomTeacherId || undefined,
+        capacity: formData.capacity,
+        isActive: formData.isActive,
+      };
+      if (editingSection) {
+        await updateMutation.mutateAsync({ id: editingSection.id, data: submitData });
+        toast("Section updated", { description: `${formData.name} has been updated.` });
+      } else {
+        await createMutation.mutateAsync(submitData);
+        toast("Section created", { description: `${formData.name} has been added.` });
+      }
+      setIsDialogOpen(false);
+      resetForm();
+      refetch();
+    } catch (err: any) {
+      toast("Error", { description: err?.response?.data?.message || "Failed to save section" });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const resetForm = () => {
-    setFormData({ name: "", gradeLevelId: "1", classId: "", homeroomTeacherId: "", capacity: 45, academicYearId: "1", isActive: true });
+    setFormData({ name: "", gradeLevelId: "", homeroomTeacherId: "", capacity: 45, academicYearId: "", isActive: true });
     setEditingSection(null);
   };
 
@@ -187,7 +176,6 @@ export function AdminSectionsPage() {
     setFormData({
       name: section.name,
       gradeLevelId: section.gradeLevelId,
-      classId: section.classId || "",
       homeroomTeacherId: section.homeroomTeacherId || "",
       capacity: section.capacity,
       academicYearId: section.academicYearId,
@@ -196,11 +184,27 @@ export function AdminSectionsPage() {
     setIsDialogOpen(true);
   };
 
-  const handleDelete = (section: Section) => {
+  const handleDelete = async (section: Section) => {
     if (confirm(`Are you sure you want to delete ${section.name}?`)) {
-      toast({ title: "Section deleted", description: `${section.name} has been removed.` });
+      try {
+        await deleteMutation.mutateAsync(section.id);
+        toast("Section deleted", { description: `${section.name} has been removed.` });
+        refetch();
+      } catch (err: any) {
+        toast("Error", { description: err?.response?.data?.message || "Failed to delete section" });
+      }
     }
   };
+
+  if (!schoolId) {
+    return (
+      <div className="space-y-6">
+        <div className="text-center py-12">
+          <div className="text-red-500">No school ID found. Please contact your administrator.</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -237,11 +241,7 @@ export function AdminSectionsPage() {
                     value={formData.academicYearId}
                     onChange={(e) => setFormData({ ...formData, academicYearId: e.target.value })}
                     required
-                    options={[
-                      { value: "1", label: "2024-2025" },
-                      { value: "2", label: "2023-2024" },
-                      { value: "3", label: "2025-2026" },
-                    ]}
+                    options={academicYearOptions}
                     icon={<Building2 className="h-4 w-4" />}
                   />
                 </div>
@@ -253,32 +253,9 @@ export function AdminSectionsPage() {
                     value={formData.gradeLevelId}
                     onChange={(e) => setFormData({ ...formData, gradeLevelId: e.target.value })}
                     required
-                    options={[
-                      { value: "1", label: "Grade 9" },
-                      { value: "2", label: "Grade 10" },
-                      { value: "3", label: "Grade 11" },
-                      { value: "4", label: "Grade 12" },
-                    ]}
+                    options={gradeLevelOptions}
                     icon={<GraduationCap className="h-4 w-4" />}
                   />
-                  <FormField
-                    label="Class"
-                    name="classId"
-                    as="select"
-                    value={formData.classId}
-                    onChange={(e) => setFormData({ ...formData, classId: e.target.value })}
-                    options={[
-                      { value: "", label: "None (Auto-create)" },
-                      { value: "1", label: "9A" },
-                      { value: "2", label: "9B" },
-                      { value: "3", label: "10A" },
-                      { value: "4", label: "11NS-A" },
-                      { value: "5", label: "12NS-A" },
-                    ]}
-                    icon={<Building2 className="h-4 w-4" />}
-                  />
-                </div>
-                <div className="grid gap-4 md:grid-cols-2">
                   <FormField
                     label="Homeroom Teacher"
                     name="homeroomTeacherId"
@@ -287,6 +264,8 @@ export function AdminSectionsPage() {
                     placeholder="Teacher ID (optional)"
                     icon={<Users className="h-4 w-4" />}
                   />
+                </div>
+                <div className="grid gap-4 md:grid-cols-2">
                   <FormField
                     label="Capacity"
                     name="capacity"
@@ -298,25 +277,28 @@ export function AdminSectionsPage() {
                     max={50}
                     icon={<Users className="h-4 w-4" />}
                   />
+                  <FormField
+                    label="Status"
+                    name="isActive"
+                    as="select"
+                    value={formData.isActive.toString()}
+                    onChange={(e) => setFormData({ ...formData, isActive: e.target.value === "true" })}
+                    required
+                    options={[
+                      { value: "true", label: "Active" },
+                      { value: "false", label: "Inactive" },
+                    ]}
+                    icon={<Hash className="h-4 w-4" />}
+                  />
                 </div>
-                <FormField
-                  label="Status"
-                  name="isActive"
-                  as="select"
-                  value={formData.isActive.toString()}
-                  onChange={(e) => setFormData({ ...formData, isActive: e.target.value === "true" })}
-                  required
-                  options={[
-                    { value: "true", label: "Active" },
-                    { value: "false", label: "Inactive" },
-                  ]}
-                  icon={<Hash className="h-4 w-4" />}
-                />
                 <DialogFooter>
-                  <Button type="button" variant="outline" onClick={resetForm}>
+                  <Button type="button" variant="outline" onClick={resetForm} disabled={isSubmitting}>
                     Cancel
                   </Button>
-                  <Button type="submit">{editingSection ? "Update" : "Create"}</Button>
+                  <Button type="submit" disabled={isSubmitting}>
+                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                    {editingSection ? "Update" : "Create"}
+                  </Button>
                 </DialogFooter>
               </form>
             </DialogContent>
@@ -364,22 +346,35 @@ export function AdminSectionsPage() {
         <DataTable
           data={filteredSections}
           columns={columns}
-          rowKey="id"
-          actions={[
-            { label: "Edit", icon: <Edit className="h-4 w-4" />, onClick: handleEdit },
-            { label: "Delete", icon: <Trash2 className="h-4 w-4" />, onClick: handleDelete, variant: "destructive" },
-          ]}
-          pagination={{
-            pageSize: 10,
-            showPageSizeSelector: true,
-          }}
-          emptyState={
-            <div className="py-12 text-center">
-              <p className="text-gray-500 dark:text-gray-400">No sections found</p>
+          keyExtractor={(row) => row.id}
+          actions={(row) => (
+            <div className="flex items-center justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => handleEdit(row)} disabled={isLoading || isSubmitting}>
+                <Edit className="h-4 w-4" />
+              </Button>
+              <Button variant="destructive" size="sm" onClick={() => handleDelete(row)} disabled={isLoading || isSubmitting}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
             </div>
-          }
+          )}
+          pagination={{
+            page: 1,
+            pageSize: 10,
+            total,
+            onPageChange: () => {},
+            onPageSizeChange: () => {},
+            pageSizeOptions: [10, 25, 50, 100],
+          }}
+          emptyMessage={isLoading ? "Loading..." : "No sections found"}
+          loading={isLoading}
         />
       </div>
+
+      {error && (
+        <div className="text-red-500 text-center py-4">
+          Failed to load sections: {error.message}
+        </div>
+      )}
     </div>
   );
 }

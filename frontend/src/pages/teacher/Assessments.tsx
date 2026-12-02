@@ -302,12 +302,7 @@ export function TeacherAssessments() {
           icon={<FileText className="h-10 w-10 text-gray-400" />}
           title="No assessments found"
           description="Create your first assessment to get started."
-          action={
-            <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create Assessment
-            </Button>
-          }
+          action={{ label: "Create Assessment", onClick: openCreate }}
         />
       ) : (
         <DataTable<Assessment>

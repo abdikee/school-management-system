@@ -123,9 +123,9 @@ export function AdminUsersPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (editingUser) {
-      toast({ title: "User updated", description: `${formData.firstName} ${formData.lastName} has been updated.` });
+      toast("User updated", { description: `${formData.firstName} ${formData.lastName} has been updated.` });
     } else {
-      toast({ title: "User created", description: `${formData.firstName} ${formData.lastName} has been added.` });
+      toast("User created", { description: `${formData.firstName} ${formData.lastName} has been added.` });
     }
     setIsDialogOpen(false);
     resetForm();
@@ -151,7 +151,7 @@ export function AdminUsersPage() {
 
   const handleDelete = (user: User) => {
     if (confirm(`Are you sure you want to delete ${user.firstName} ${user.lastName}?`)) {
-      toast({ title: "User deleted", description: `${user.firstName} ${user.lastName} has been removed.` });
+      toast("User deleted", { description: `${user.firstName} ${user.lastName} has been removed.` });
     }
   };
 
@@ -314,21 +314,12 @@ export function AdminUsersPage() {
         <DataTable
           data={filteredUsers}
           columns={columns}
-          rowKey="id"
+          keyExtractor={(r: any) => r.id}
           actions={[
             { label: "View", icon: <Eye className="h-4 w-4" />, onClick: (u) => console.log("View", u) },
             { label: "Edit", icon: <Edit className="h-4 w-4" />, onClick: handleEdit },
             { label: "Delete", icon: <Trash2 className="h-4 w-4" />, onClick: handleDelete, variant: "destructive" },
           ]}
-          pagination={{
-            pageSize: 10,
-            showPageSizeSelector: true,
-          }}
-          emptyState={
-            <div className="py-12 text-center">
-              <p className="text-gray-500 dark:text-gray-400">No users found</p>
-            </div>
-          }
         />
       </div>
     </div>

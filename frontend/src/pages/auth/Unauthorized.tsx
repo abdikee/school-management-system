@@ -17,7 +17,7 @@ export function Unauthorized() {
           You don't have permission to access this page. Please contact your administrator if you believe this is an error.
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
-          <Button variant="primary" asChild>
+          <Button variant="default" asChild>
             <Link to="/dashboard" className="flex items-center gap-2">
               <Home className="h-4 w-4" />
               Go to Dashboard

@@ -15,16 +15,6 @@ function getPeriodSlots(entries: TimetableEntry[]): TimetableEntry[] {
   return [...entries].sort((a, b) => a.startTime.localeCompare(b.startTime));
 }
 
-function formatTime(time: string): string {
-  if (!time) return "";
-  // time may be "HH:MM" or "HH:MM:SS"
-  const [h, m] = time.split(":");
-  const hour = parseInt(h, 10);
-  const suffix = hour >= 12 ? "PM" : "AM";
-  const displayHour = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
-  return `${displayHour}:${m} ${suffix}`;
-}
-
 export function StudentTimetable() {
   // Need the student's classId first
   const {
@@ -109,12 +99,21 @@ export function StudentTimetable() {
     new Set(entries.map((e) => e.startTime))
   ).sort();
 
+  const publishedVersion = entries.find((e) => e.timetable)?.timetable;
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Timetable"
-        description="Your weekly class schedule"
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <PageHeader
+          title="Timetable"
+          description="Your weekly class schedule"
+        />
+        {publishedVersion && (
+          <Badge variant="outline" className="border-green-300 text-green-700 dark:text-green-300">
+            Published Timetable v{publishedVersion.version} — {publishedVersion.name}
+          </Badge>
+        )}
+      </div>
 
       {/* Grid table */}
       <Card>

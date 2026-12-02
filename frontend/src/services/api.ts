@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 import type { AuthTokens, LoginDto, RegisterDto, StudentRegistrationDto, StudentRegistrationResponse, ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, AcceptInvitationDto } from "@/types/api";
-import type { User, UserRole, UserStatus, Student, Teacher, Parent, School, AcademicYear, Semester, GradeLevel, Subject, Class, TimetableEntry, Message, Announcement, Notification, FeeStructure, Invoice, Payment, AssessmentType, Assessment, Grade, SearchResponse, Department, Stream, SubjectCombination, GradingPolicyVersion, PromotionPolicyVersion, TeacherAssignment } from "@/types/api";
+import type { User, UserRole, UserStatus, Student, Teacher, Parent, School, AcademicYear, Semester, GradeLevel, Subject, Class, TimetableEntry, Message, Announcement, Notification, FeeStructure, Invoice, Payment, AssessmentType, Assessment, Grade, SearchResponse, Department, Stream, SubjectCombination, GradingPolicyVersion, PromotionPolicyVersion, TeacherAssignment, TeacherAssignmentHistory, SchoolDayConfig, Period, Classroom, Timetable, StudentStream, AdmissionApplication, EnrollmentHistory, TransferRequest, WithdrawalRequest, GuardianLink, Examination, ExaminationStatus, ExaminationType, ExamSchedule, ExamAttendance, MarkHistory, ClassSubject, ExamAttendanceStatus, PaginatedResponse, MarkStatus, ExamMark, MarkEntryRequest, BulkMarkEntryRequest, ReviewQueueItem, MarkCorrectionRequest, MarkCorrectionProcess, MarkEntryProgress, ExamScheduleStatistics } from "@/types/api";
 import type { DashboardOverview, TeacherDashboard, StudentDashboard, ParentDashboard } from "@/types/api";
 import type { AttendanceSummary, StudentAttendanceReport, ClassAttendanceReport, AttendanceTrends } from "@/types/api";
 import type { GradeSummary, StudentGradeReport, ClassGradeReport } from "@/types/api";
@@ -96,7 +96,7 @@ api.interceptors.response.use(
       try {
         // Try to refresh the token using the httpOnly cookie
         const response = await api.post<AuthTokens>("/auth/refresh", {});
-        const { accessToken } = response.data || response;
+        const { accessToken } = response.data;
 
         if (accessToken) {
           localStorage.setItem("accessToken", accessToken);
@@ -213,6 +213,56 @@ export const usersApi = {
 
   // Bulk
   bulkCreateUsers: (users: any[]): Promise<void> => api.post("/users/bulk", users) as unknown as Promise<void>,
+
+  // Guardian links
+  verifyGuardianLink: (id: string, notes?: string): Promise<GuardianLink> =>
+    api.post(`/users/guardian-links/${id}/verify`, { notes }) as unknown as Promise<GuardianLink>,
+  revokeGuardianLink: (id: string, reason: string): Promise<GuardianLink> =>
+    api.post(`/users/guardian-links/${id}/revoke`, { reason }) as unknown as Promise<GuardianLink>,
+  getGuardianLinks: (studentId: string): Promise<GuardianLink[]> =>
+    api.get(`/users/students/${studentId}/guardians`) as unknown as Promise<GuardianLink[]>,
+
+  // Admissions
+  createAdmission: (data: any): Promise<AdmissionApplication> =>
+    api.post("/users/admissions", data) as unknown as Promise<AdmissionApplication>,
+  getAdmissions: (params?: { skip?: number; take?: number; status?: string; academicYearId?: string; gradeLevelId?: string; search?: string }): Promise<{ data: AdmissionApplication[]; total: number }> =>
+    api.get("/users/admissions", { params }) as unknown as Promise<{ data: AdmissionApplication[]; total: number }>,
+  getAdmissionById: (id: string): Promise<AdmissionApplication> =>
+    api.get(`/users/admissions/${id}`) as unknown as Promise<AdmissionApplication>,
+  updateAdmission: (id: string, data: any): Promise<AdmissionApplication> =>
+    api.put(`/users/admissions/${id}`, data) as unknown as Promise<AdmissionApplication>,
+  submitAdmission: (id: string): Promise<AdmissionApplication> =>
+    api.post(`/users/admissions/${id}/submit`, {}) as unknown as Promise<AdmissionApplication>,
+  reviewAdmission: (id: string, action: string, notes?: string, rejectionReason?: string): Promise<AdmissionApplication> =>
+    api.post(`/users/admissions/${id}/review`, { action, notes, rejectionReason }) as unknown as Promise<AdmissionApplication>,
+  deleteAdmission: (id: string): Promise<void> =>
+    api.delete(`/users/admissions/${id}`) as unknown as Promise<void>,
+
+  // Enrollment history
+  getEnrollmentHistory: (params?: { studentId?: string; academicYearId?: string; skip?: number; take?: number }): Promise<{ data: EnrollmentHistory[]; total: number }> =>
+    api.get("/users/enrollment-history", { params }) as unknown as Promise<{ data: EnrollmentHistory[]; total: number }>,
+  createEnrollmentHistory: (data: { studentId: string; academicYearId: string; gradeLevelId: string; classId?: string; streamId?: string }): Promise<EnrollmentHistory> =>
+    api.post("/users/enrollment-history", data) as unknown as Promise<EnrollmentHistory>,
+
+  // Transfer requests
+  getTransferRequests: (params?: { status?: string; academicYearId?: string; skip?: number; take?: number }): Promise<{ data: TransferRequest[]; total: number }> =>
+    api.get("/users/transfer-requests", { params }) as unknown as Promise<{ data: TransferRequest[]; total: number }>,
+  createTransferRequest: (data: { studentId: string; fromClassId: string; toClassId: string; academicYearId: string; reason: string }): Promise<TransferRequest> =>
+    api.post("/users/transfer-requests", data) as unknown as Promise<TransferRequest>,
+  approveTransferRequest: (id: string): Promise<TransferRequest> =>
+    api.post(`/users/transfer-requests/${id}/approve`, {}) as unknown as Promise<TransferRequest>,
+  rejectTransferRequest: (id: string, reason: string): Promise<TransferRequest> =>
+    api.post(`/users/transfer-requests/${id}/reject`, { reason }) as unknown as Promise<TransferRequest>,
+
+  // Withdrawal requests
+  getWithdrawalRequests: (params?: { status?: string; academicYearId?: string; skip?: number; take?: number }): Promise<{ data: WithdrawalRequest[]; total: number }> =>
+    api.get("/users/withdrawal-requests", { params }) as unknown as Promise<{ data: WithdrawalRequest[]; total: number }>,
+  createWithdrawalRequest: (data: { studentId: string; academicYearId: string; reason: string; effectiveDate: string; refundRequired?: boolean; refundAmount?: number }): Promise<WithdrawalRequest> =>
+    api.post("/users/withdrawal-requests", data) as unknown as Promise<WithdrawalRequest>,
+  approveWithdrawalRequest: (id: string): Promise<WithdrawalRequest> =>
+    api.post(`/users/withdrawal-requests/${id}/approve`, {}) as unknown as Promise<WithdrawalRequest>,
+  rejectWithdrawalRequest: (id: string, reason: string): Promise<WithdrawalRequest> =>
+    api.post(`/users/withdrawal-requests/${id}/reject`, { reason }) as unknown as Promise<WithdrawalRequest>,
 };
 
 // Academic API
@@ -277,15 +327,46 @@ export const academicApi = {
 
   // Timetable
   createTimetableEntry: (classId: string, data: any): Promise<TimetableEntry> => api.post(`/academic/classes/${classId}/timetable`, data) as unknown as Promise<TimetableEntry>,
-  getTimetable: (classIdOrParams: string | { classId?: string; weekStart?: string; weekEnd?: string }): Promise<TimetableEntry[] & { data?: TimetableEntry[] }> => {
+  getTimetable: (classIdOrParams: string | { classId?: string; timetableId?: string; weekStart?: string; weekEnd?: string }): Promise<TimetableEntry[] & { data?: TimetableEntry[] }> => {
     const classId = typeof classIdOrParams === "string" ? classIdOrParams : classIdOrParams.classId;
     return api.get(`/academic/classes/${classId}/timetable`, {
       params: typeof classIdOrParams === "string" ? undefined : classIdOrParams,
     }) as unknown as Promise<TimetableEntry[] & { data?: TimetableEntry[] }>;
   },
-  getTeacherTimetable: (teacherId: string): Promise<TimetableEntry[]> => api.get(`/academic/teachers/${teacherId}/timetable`) as unknown as Promise<TimetableEntry[]>,
+  getTeacherTimetable: (teacherId: string, timetableId?: string): Promise<TimetableEntry[]> =>
+    api.get(`/academic/teachers/${teacherId}/timetable`, { params: timetableId ? { timetableId } : undefined }) as unknown as Promise<TimetableEntry[]>,
   updateTimetableEntry: (id: string, data: Partial<TimetableEntry>): Promise<TimetableEntry> => api.put(`/academic/timetable/${id}`, data) as unknown as Promise<TimetableEntry>,
   deleteTimetableEntry: (id: string): Promise<void> => api.delete(`/academic/timetable/${id}`) as unknown as Promise<void>,
+
+  // Timetable Configuration & Versions
+  getSchoolDays: (schoolId: string): Promise<SchoolDayConfig[]> =>
+    api.get(`/academic/schools/${schoolId}/school-days`) as unknown as Promise<SchoolDayConfig[]>,
+  upsertSchoolDays: (schoolId: string, days: Array<{ dayOfWeek: number; name: string; isActive: boolean; order?: number }>): Promise<SchoolDayConfig[]> =>
+    api.put(`/academic/schools/${schoolId}/school-days`, { days }) as unknown as Promise<SchoolDayConfig[]>,
+  getPeriods: (schoolId: string): Promise<Period[]> =>
+    api.get(`/academic/schools/${schoolId}/periods`) as unknown as Promise<Period[]>,
+  createPeriod: (schoolId: string, data: Partial<Period>): Promise<Period> =>
+    api.post(`/academic/schools/${schoolId}/periods`, data) as unknown as Promise<Period>,
+  updatePeriod: (id: string, data: Partial<Period>): Promise<Period> =>
+    api.put(`/academic/periods/${id}`, data) as unknown as Promise<Period>,
+  deletePeriod: (id: string): Promise<void> =>
+    api.delete(`/academic/periods/${id}`) as unknown as Promise<void>,
+  getClassrooms: (schoolId: string): Promise<Classroom[]> =>
+    api.get(`/academic/schools/${schoolId}/classrooms`) as unknown as Promise<Classroom[]>,
+  createClassroom: (schoolId: string, data: Partial<Classroom>): Promise<Classroom> =>
+    api.post(`/academic/schools/${schoolId}/classrooms`, data) as unknown as Promise<Classroom>,
+  updateClassroom: (id: string, data: Partial<Classroom>): Promise<Classroom> =>
+    api.put(`/academic/classrooms/${id}`, data) as unknown as Promise<Classroom>,
+  deleteClassroom: (id: string): Promise<void> =>
+    api.delete(`/academic/classrooms/${id}`) as unknown as Promise<void>,
+  getTimetables: (params?: { schoolId?: string; academicYearId?: string; semesterId?: string; status?: string }): Promise<Timetable[]> =>
+    api.get("/academic/timetables", { params }) as unknown as Promise<Timetable[]>,
+  getTimetableById: (id: string): Promise<Timetable> =>
+    api.get(`/academic/timetables/${id}`) as unknown as Promise<Timetable>,
+  createTimetable: (data: { schoolId: string; academicYearId: string; semesterId?: string; name: string; notes?: string; cloneFromTimetableId?: string }): Promise<Timetable> =>
+    api.post("/academic/timetables", data) as unknown as Promise<Timetable>,
+  publishTimetable: (id: string): Promise<Timetable> =>
+    api.post(`/academic/timetables/${id}/publish`) as unknown as Promise<Timetable>,
 
   // Departments
   createDepartment: (schoolId: string, data: any): Promise<Department> => api.post(`/academic/schools/${schoolId}/departments`, data) as unknown as Promise<Department>,
@@ -322,11 +403,21 @@ export const academicApi = {
 
   // Teacher Assignments
   createTeacherAssignment: (data: any): Promise<TeacherAssignment> => api.post("/academic/teacher-assignments", data) as unknown as Promise<TeacherAssignment>,
-  getTeacherAssignments: (params?: { skip?: number; take?: number; teacherId?: string; departmentId?: string; academicYearId?: string }): Promise<PaginatedResponse<TeacherAssignment>> =>
+  getTeacherAssignments: (params?: { skip?: number; take?: number; teacherId?: string; departmentId?: string; academicYearId?: string; status?: string }): Promise<PaginatedResponse<TeacherAssignment>> =>
     api.get("/academic/teacher-assignments", { params }) as unknown as Promise<PaginatedResponse<TeacherAssignment>>,
   getTeacherAssignmentById: (id: string): Promise<TeacherAssignment> => api.get(`/academic/teacher-assignments/${id}`) as unknown as Promise<TeacherAssignment>,
   updateTeacherAssignment: (id: string, data: Partial<TeacherAssignment>): Promise<TeacherAssignment> => api.put(`/academic/teacher-assignments/${id}`, data) as unknown as Promise<TeacherAssignment>,
   deleteTeacherAssignment: (id: string): Promise<void> => api.delete(`/academic/teacher-assignments/${id}`) as unknown as Promise<void>,
+  proposeTeacherAssignment: (id: string, notes?: string): Promise<TeacherAssignment> =>
+    api.post(`/academic/teacher-assignments/${id}/propose`, { notes }) as unknown as Promise<TeacherAssignment>,
+  approveTeacherAssignment: (id: string, notes?: string): Promise<TeacherAssignment> =>
+    api.post(`/academic/teacher-assignments/${id}/approve`, { notes }) as unknown as Promise<TeacherAssignment>,
+  rejectTeacherAssignment: (id: string, reason: string): Promise<TeacherAssignment> =>
+    api.post(`/academic/teacher-assignments/${id}/reject`, { reason }) as unknown as Promise<TeacherAssignment>,
+  publishTeacherAssignment: (id: string, notes?: string): Promise<TeacherAssignment> =>
+    api.post(`/academic/teacher-assignments/${id}/publish`, { notes }) as unknown as Promise<TeacherAssignment>,
+  getTeacherAssignmentHistory: (id: string): Promise<TeacherAssignmentHistory[]> =>
+    api.get(`/academic/teacher-assignments/${id}/history`) as unknown as Promise<TeacherAssignmentHistory[]>,
 
   // Student Stream Enrollments
   enrollStudentInStream: (data: { studentId: string; streamId: string; academicYearId: string }): Promise<StudentStream> => api.post("/academic/student-streams", data) as unknown as Promise<StudentStream>,
@@ -458,6 +549,10 @@ export const attendanceApi = {
   deleteAttendanceSession: (id: string): Promise<void> => api.delete(`/attendance/sessions/${id}`) as unknown as Promise<void>,
   deleteSession: (id: string): Promise<void> => api.delete(`/attendance/sessions/${id}`) as unknown as Promise<void>,
 
+  // Session Lock/Reopen
+  lockAttendanceSession: (id: string): Promise<any> => api.put(`/attendance/sessions/${id}/lock`) as unknown as Promise<any>,
+  reopenAttendanceSession: (id: string, reason: string): Promise<any> => api.put(`/attendance/sessions/${id}/reopen`, { reason }) as unknown as Promise<any>,
+
   // Records
   recordAttendance: (data: any): Promise<any> => api.post("/attendance/records", data) as unknown as Promise<any>,
   bulkRecordAttendance: (data: any): Promise<any> => api.post("/attendance/records/bulk", data) as unknown as Promise<any>,
@@ -476,6 +571,40 @@ export const attendanceApi = {
       : params;
     return api.get("/attendance/records", { params: query }) as unknown as Promise<any>;
   },
+
+  // Corrections
+  requestCorrection: (attendanceId: string, data: { requestedStatus: string; reason: string }): Promise<any> =>
+    api.post(`/attendance/corrections`, data, { params: { attendanceId } }) as unknown as Promise<any>,
+  getCorrections: (params?: { skip?: number; take?: number; status?: string; classId?: string; studentId?: string; dateFrom?: string; dateTo?: string }): Promise<any> =>
+    api.get("/attendance/corrections", { params }) as unknown as Promise<any>,
+  reviewCorrection: (id: string, status: 'APPROVED' | 'REJECTED', reviewNotes?: string): Promise<any> =>
+    api.put(`/attendance/corrections/${id}/review`, { reviewNotes }, { params: { status } }) as unknown as Promise<any>,
+
+  // Staff Attendance
+  recordStaffAttendance: (data: { employeeId: string; date: string; status: string; checkIn?: string; checkOut?: string; notes?: string; overrideLeave?: boolean }): Promise<any> =>
+    api.post("/attendance/staff", data) as unknown as Promise<any>,
+  getStaffAttendances: (params?: { skip?: number; take?: number; employeeId?: string; date?: string; dateFrom?: string; dateTo?: string; status?: string }): Promise<any> =>
+    api.get("/attendance/staff", { params }) as unknown as Promise<any>,
+  getStaffAttendanceById: (id: string): Promise<any> => api.get(`/attendance/staff/${id}`) as unknown as Promise<any>,
+  updateStaffAttendance: (id: string, data: { status?: string; checkIn?: string; checkOut?: string; notes?: string }): Promise<any> =>
+    api.put(`/attendance/staff/${id}`, data) as unknown as Promise<any>,
+  deleteStaffAttendance: (id: string): Promise<void> => api.delete(`/attendance/staff/${id}`) as unknown as Promise<void>,
+
+  // Leave Requests
+  createLeaveRequest: (data: { employeeId?: string; type: string; startDate: string; endDate: string; reason: string }): Promise<any> =>
+    api.post("/attendance/leave", data) as unknown as Promise<any>,
+  getLeaveRequests: (params?: { skip?: number; take?: number; employeeId?: string; status?: string; type?: string; dateFrom?: string; dateTo?: string }): Promise<any> =>
+    api.get("/attendance/leave", { params }) as unknown as Promise<any>,
+  getMyLeaveRequests: (params?: { skip?: number; take?: number; status?: string }): Promise<any> =>
+    api.get("/attendance/leave/my", { params }) as unknown as Promise<any>,
+  getLeaveRequestById: (id: string): Promise<any> => api.get(`/attendance/leave/${id}`) as unknown as Promise<any>,
+  reviewLeaveRequest: (id: string, status: 'APPROVED' | 'REJECTED', rejectionReason?: string): Promise<any> =>
+    api.put(`/attendance/leave/${id}/review`, { rejectionReason }, { params: { status } }) as unknown as Promise<any>,
+
+  // Attendance Settings
+  getAttendanceSettings: (schoolId: string): Promise<any> => api.get(`/attendance/settings/${schoolId}`) as unknown as Promise<any>,
+  updateAttendanceSettings: (schoolId: string, data: { subjectAttendanceEnabled?: boolean; notifyParentOnAbsence?: boolean; notifyParentOnLate?: boolean; lowAttendanceThreshold?: number; autoLockOnClose?: boolean }): Promise<any> =>
+    api.put(`/attendance/settings/${schoolId}`, data) as unknown as Promise<any>,
 
   // Reports
   getClassAttendanceReport: (classId: string, params?: { dateFrom?: string; dateTo?: string; subjectId?: string }): Promise<any> =>
@@ -517,10 +646,86 @@ export const gradesApi = {
   getSubjectsForStudent: (studentId: string): Promise<Subject[] & { data?: Subject[] }> =>
     api.get(`/grades/students/${studentId}/subjects`) as unknown as Promise<Subject[] & { data?: Subject[] }>,
   createGrade: (data: any): Promise<Grade> => api.post("/grades/grades", data) as unknown as Promise<Grade>,
-  bulkCreateGrades: (grades: any[] | { assessmentId: string; grades?: any[]; records?: any[] }): Promise<void> => api.post("/grades/grades/bulk", grades) as unknown as Promise<void>,
+  bulkCreateGrades: (grades: any[] | { assessmentId: string; grades?: any[]; records?: any[]; submit?: boolean }): Promise<void> => api.post("/grades/grades/bulk", grades) as unknown as Promise<void>,
   updateGrade: (id: string, data: Partial<Grade>): Promise<Grade> => api.put(`/grades/grades/${id}`, data) as unknown as Promise<Grade>,
   deleteGrade: (id: string): Promise<void> => api.delete(`/grades/grades/${id}`) as unknown as Promise<void>,
   publishGrade: (id: string): Promise<void> => api.put(`/grades/grades/${id}/publish`) as unknown as Promise<void>,
+};
+
+// Examination API
+export const examinationApi = {
+  // Examinations
+  getExaminations: (params?: { skip?: number; take?: number; academicYearId?: string; semesterId?: string; gradeLevelId?: string; streamId?: string; status?: ExaminationStatus; type?: ExaminationType; search?: string }): Promise<PaginatedResponse<Examination>> =>
+    api.get("/examinations", { params }) as unknown as Promise<PaginatedResponse<Examination>>,
+  getExaminationById: (id: string): Promise<Examination> => api.get(`/examinations/${id}`) as unknown as Promise<Examination>,
+  createExamination: (data: { name: string; code: string; type: ExaminationType; academicYearId: string; semesterId: string; gradeLevelId?: string; streamId?: string; startDate: string; endDate: string; description?: string; instructions?: string }): Promise<Examination> =>
+    api.post("/examinations", data) as unknown as Promise<Examination>,
+  updateExamination: (id: string, data: Partial<{ name: string; code: string; type: ExaminationType; academicYearId: string; semesterId: string; gradeLevelId?: string; streamId?: string; startDate: string; endDate: string; description?: string; instructions?: string }>): Promise<Examination> =>
+    api.put(`/examinations/${id}`, data) as unknown as Promise<Examination>,
+  deleteExamination: (id: string): Promise<void> => api.delete(`/examinations/${id}`) as unknown as Promise<void>,
+  scheduleExamination: (id: string): Promise<Examination> => api.patch(`/examinations/${id}/schedule`) as unknown as Promise<Examination>,
+  startExamination: (id: string): Promise<Examination> => api.patch(`/examinations/${id}/start`) as unknown as Promise<Examination>,
+  completeExamination: (id: string): Promise<Examination> => api.patch(`/examinations/${id}/complete`) as unknown as Promise<Examination>,
+  cancelExamination: (id: string): Promise<Examination> => api.patch(`/examinations/${id}/cancel`) as unknown as Promise<Examination>,
+  archiveExamination: (id: string): Promise<Examination> => api.patch(`/examinations/${id}/archive`) as unknown as Promise<Examination>,
+
+  // Exam Schedules
+  getExamSchedules: (params?: { skip?: number; take?: number; examinationId?: string; classSubjectId?: string; date?: string }): Promise<PaginatedResponse<ExamSchedule>> =>
+    api.get("/examinations/schedules", { params }) as unknown as Promise<PaginatedResponse<ExamSchedule>>,
+  getExamScheduleById: (id: string): Promise<ExamSchedule> => api.get(`/examinations/schedules/${id}`) as unknown as Promise<ExamSchedule>,
+  createExamSchedule: (data: { examinationId: string; classSubjectId: string; date: string; startTime: string; endTime: string; room?: string; invigilatorId?: string; notes?: string }): Promise<ExamSchedule> =>
+    api.post("/examinations/schedules", data) as unknown as Promise<ExamSchedule>,
+  updateExamSchedule: (id: string, data: Partial<{ date: string; startTime: string; endTime: string; room?: string; invigilatorId?: string; notes?: string }>): Promise<ExamSchedule> =>
+    api.put(`/examinations/schedules/${id}`, data) as unknown as Promise<ExamSchedule>,
+  deleteExamSchedule: (id: string): Promise<void> => api.delete(`/examinations/schedules/${id}`) as unknown as Promise<void>,
+  bulkCreateExamSchedules: (data: { examinationId: string; schedules: Array<{ classSubjectId: string; date: string; startTime: string; endTime: string; room?: string; invigilatorId?: string; notes?: string }> }): Promise<ExamSchedule[]> =>
+    api.post("/examinations/schedules/bulk", data) as unknown as Promise<ExamSchedule[]>,
+
+  // Exam Attendance (per schedule)
+  getExamAttendances: (examinationId: string, params?: { skip?: number; take?: number; scheduleId?: string; studentId?: string; classId?: string; status?: string }): Promise<PaginatedResponse<ExamAttendance>> =>
+    api.get(`/examinations/${examinationId}/attendance`, { params }) as unknown as Promise<PaginatedResponse<ExamAttendance>>,
+  recordExamAttendance: (examinationId: string, scheduleId: string, data: { studentId: string; classId: string; status: string; checkInTime?: string; checkOutTime?: string }): Promise<ExamAttendance> =>
+    api.post(`/examinations/${examinationId}/schedules/${scheduleId}/attendance`, data) as unknown as Promise<ExamAttendance>,
+  bulkRecordExamAttendance: (examinationId: string, scheduleId: string, data: { attendances: Array<{ studentId: string; classId: string; status: string; checkInTime?: string; checkOutTime?: string }> }): Promise<ExamAttendance[]> =>
+    api.post(`/examinations/${examinationId}/schedules/${scheduleId}/attendance/bulk`, data) as unknown as Promise<ExamAttendance[]>,
+
+  // Mark Entry
+  enterMark: (examinationId: string, scheduleId: string, data: MarkEntryRequest): Promise<ExamMark> =>
+    api.post(`/examinations/${examinationId}/schedules/${scheduleId}/marks`, data) as unknown as Promise<ExamMark>,
+  bulkEnterMarks: (examinationId: string, scheduleId: string, data: BulkMarkEntryRequest): Promise<{ count: number }> =>
+    api.post(`/examinations/${examinationId}/schedules/${scheduleId}/marks/bulk`, data) as unknown as Promise<{ count: number }>,
+  getExamMarks: (examinationId: string, scheduleId: string, params?: { skip?: number; take?: number; studentId?: string }): Promise<PaginatedResponse<ExamMark>> =>
+    api.get(`/examinations/${examinationId}/schedules/${scheduleId}/marks`, { params }) as unknown as Promise<PaginatedResponse<ExamMark>>,
+  getMarkEntryProgress: (examinationId: string): Promise<MarkEntryProgress> =>
+    api.get(`/examinations/${examinationId}/mark-progress`) as unknown as Promise<MarkEntryProgress>,
+
+  // Review & Approval Workflow
+  submitMarksForReview: (examinationId: string, scheduleId: string): Promise<{ message: string; count: number }> =>
+    api.post(`/examinations/${examinationId}/schedules/${scheduleId}/marks/submit`) as unknown as Promise<{ message: string; count: number }>,
+  reviewMarks: (examinationId: string, scheduleId: string, data: { action: "APPROVE" | "RETURN"; studentId?: string; reason?: string }): Promise<{ message: string; count: number }> =>
+    api.post(`/examinations/${examinationId}/schedules/${scheduleId}/marks/review`, data) as unknown as Promise<{ message: string; count: number }>,
+  getReviewerQueue: (params?: { examinationId?: string; teacherId?: string; skip?: number; take?: number }): Promise<PaginatedResponse<ReviewQueueItem>> =>
+    api.get(`/examinations/reviewer-queue`, { params }) as unknown as Promise<PaginatedResponse<ReviewQueueItem>>,
+
+  // Mark History
+  getMarkHistory: (examinationId: string, params?: { skip?: number; take?: number; studentId?: string; scheduleId?: string; changedById?: string }): Promise<PaginatedResponse<MarkHistory>> =>
+    api.get(`/examinations/${examinationId}/mark-history`, { params }) as unknown as Promise<PaginatedResponse<MarkHistory>>,
+  recordMarkChange: (examinationId: string, data: { studentId: string; scheduleId: string; previousScore?: number; previousStatus?: string; newScore?: number; newStatus?: string; reason?: string }): Promise<MarkHistory> =>
+    api.post(`/examinations/${examinationId}/mark-history`, data) as unknown as Promise<MarkHistory>,
+
+  // Correction Workflow
+  requestMarkCorrection: (examinationId: string, scheduleId: string, studentId: string, data: MarkCorrectionRequest): Promise<{ message: string; previousScore: number; newScore: number }> =>
+    api.post(`/examinations/${examinationId}/schedules/${scheduleId}/marks/${studentId}/correction`, data) as unknown as Promise<{ message: string; previousScore: number; newScore: number }>,
+  processMarkCorrection: (examinationId: string, scheduleId: string, studentId: string, data: MarkCorrectionProcess): Promise<{ message: string }> =>
+    api.post(`/examinations/${examinationId}/schedules/${scheduleId}/marks/${studentId}/correction/process`, data) as unknown as Promise<{ message: string }>,
+  getCorrectionHistory: (examinationId: string): Promise<{ data: MarkHistory[]; total: number }> =>
+    api.get(`/examinations/${examinationId}/correction-history`) as unknown as Promise<{ data: MarkHistory[]; total: number }>,
+
+  // Statistics
+  getExaminationStats: (examinationId: string): Promise<{ totalStudents: number; present: number; absent: number; late: number; exempt: number; markEntryProgress: { draft: number; submitted: number; reviewed: number; approved: number; returned: number } }> =>
+    api.get(`/examinations/${examinationId}/stats`) as unknown as Promise<{ totalStudents: number; present: number; absent: number; late: number; exempt: number; markEntryProgress: { draft: number; submitted: number; reviewed: number; approved: number; returned: number } }>,
+  getExamScheduleStatistics: (scheduleId: string): Promise<ExamScheduleStatistics> =>
+    api.get(`/examinations/schedules/statistics/${scheduleId}`) as unknown as Promise<ExamScheduleStatistics>,
 };
 
 // Finance API
@@ -552,16 +757,5 @@ export const financeApi = {
   deletePayment: (id: string): Promise<void> => api.delete(`/finance/payments/${id}`) as unknown as Promise<void>,
   generateReceipt: (id: string): Promise<Blob> => api.get(`/finance/payments/${id}/receipt`, { responseType: "blob" }) as unknown as Promise<Blob>,
 };
-
-// Pagination type
-interface PaginatedResponse<T> {
-  data: T[];
-  meta: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  };
-}
 
 export default api;
