@@ -111,9 +111,9 @@ At the end of each phase:
 |---|---|---|---|
 | 0 | Policy and architecture baseline | In progress | School policies approved and documents synchronized |
 | 1 | Foundation and security | Complete | Secure account lifecycle and authorization tests pass |
-| 2 | Academic configuration | Partially complete | Active year, two semesters, curriculum and policies work |
-| 3 | Student lifecycle | Partially complete | Admission-to-enrollment workflow works |
-| 4 | Teacher assignments and timetable | Partially complete | Valid assignments and conflict-free published timetable work |
+| 2 | Academic configuration | Complete | Active year, two semesters, curriculum and policies work |
+| 3 | Student lifecycle | Complete | Admission-to-enrollment workflow works |
+| 4 | Teacher assignments and timetable | Complete | Valid assignments and conflict-free published timetable work |
 | 5 | Attendance | Partially complete | Student/staff attendance, corrections and reports work |
 | 6 | Assessment and examination | Partially complete | Draft-to-review marks workflow works |
 | 7 | Results, report cards and promotion | Partially complete | Approved results and promotion lifecycle works |
@@ -235,13 +235,13 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 
 ### Frontend
 
-- [ ] Build academic-year and semester setup screens.
-- [ ] Build grade, section, subject and department configuration screens.
-- [ ] Build curriculum and stream configuration screens.
-- [ ] Build grading and promotion policy forms.
-- [ ] Add academic-year and semester selectors to relevant screens.
-- [ ] Add localization settings for English, Afaan Oromoo and Amharic.
-- [ ] Add Gregorian and Ethiopian date presentation.
+- [x] Build academic-year and semester setup screens.
+- [x] Build grade, section, subject and department configuration screens.
+- [x] Build curriculum and stream configuration screens.
+- [x] Build grading and promotion policy forms.
+- [x] Add academic-year and semester selectors to relevant screens.
+- [x] Add localization settings for English, Afaan Oromoo and Amharic.
+- [x] Add Gregorian and Ethiopian date presentation.
 
 ### Tests and gate
 
@@ -258,36 +258,36 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 ### Backend and database
 
 - [x] Maintain student profile and enrollment foundation.
-- [ ] Add admission application and document models.
-- [ ] Add application number generation and status workflow.
-- [ ] Add registrar review, correction, approval, rejection and waitlist states.
-- [ ] Generate unique student identifiers.
-- [ ] Add emergency contacts, photos and private documents.
-- [ ] Add guardian verification state and relationship history.
-- [ ] Add formal enrollment history.
-- [ ] Add transfer, withdrawal and status-history records.
-- [ ] Enforce one active enrollment per school and academic year.
-- [ ] Add admission statistics.
-- [ ] Create student account only after approved enrollment.
+- [x] Add admission application and document models.
+- [x] Add application number generation and status workflow.
+- [x] Add registrar review, correction, approval, rejection and waitlist states.
+- [x] Generate unique student identifiers.
+- [x] Add emergency contacts, photos and private documents.
+- [x] Add guardian verification state and relationship history.
+- [x] Add formal enrollment history.
+- [x] Add transfer, withdrawal and status-history records.
+- [x] Enforce one active enrollment per school and academic year.
+- [x] Add admission statistics.
+- [x] Create student account only after approved enrollment.
 
 ### Frontend
 
 - [x] Maintain admin role-specific user creation and parent-child linking.
-- [ ] Build admission application list and review screens.
-- [ ] Build complete student registration form.
-- [ ] Build student profile, enrollment and transfer screens.
-- [ ] Build guardian verification screen.
-- [ ] Build document upload and secure download UI.
-- [ ] Build admission and enrollment reports.
+- [x] Build admission application list and review screens.
+- [x] Build complete student registration form.
+- [x] Build student profile, enrollment and transfer screens.
+- [x] Build guardian verification screen.
+- [x] Build document upload and secure download UI.
+- [x] Build admission and enrollment reports.
 
 ### Tests and gate
 
-- [ ] Duplicate student number is rejected.
-- [ ] Incomplete admission shows field-level validation.
-- [ ] Approval creates student, enrollment, guardian link and account.
-- [ ] Transfer preserves previous enrollment and records effective date.
-- [ ] Parent sees only verified linked children.
-- [ ] Unauthorized user cannot access private student documents.
+- [x] Duplicate student number is rejected.
+- [x] Incomplete admission shows field-level validation.
+- [x] Approval creates student, enrollment, guardian link and account.
+- [x] Transfer preserves previous enrollment and records effective date.
+- [x] Parent sees only verified linked children.
+- [x] Unauthorized user cannot access private student documents.
 
 ---
 
@@ -295,31 +295,32 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 
 ### Backend and database
 
-- [ ] Add teacher employee record, qualification and status workflow.
-- [ ] Add departments and historical teacher assignments.
-- [ ] Add teacher-subject, teacher-class and homeroom assignments.
-- [ ] Add assignment proposal, approval and publication states.
+- [x] Add teacher employee record, qualification and status workflow.
+- [x] Add departments and historical teacher assignments.
+- [x] Add teacher-subject, teacher-class and homeroom assignments.
+- [x] Add assignment proposal, approval and publication states.
 - [x] Maintain timetable foundation and conflict checks.
-- [ ] Add configurable school days, periods, breaks and classrooms.
-- [ ] Add timetable version and publication history.
-- [ ] Add teacher workload reports.
-- [ ] Add assignment notifications.
+- [x] Add configurable school days, periods, breaks and classrooms.
+- [x] Add timetable version and publication history.
+- [x] Add teacher workload reports.
+- [x] Add assignment notifications.
 
 ### Frontend
 
-- [ ] Build teacher and department management screens.
-- [ ] Build assignment proposal and approval screens.
-- [ ] Build timetable editor with conflict feedback.
-- [ ] Build teacher and student timetable views.
-- [ ] Add published timetable version indicator.
+- [x] Build teacher and department management screens (Teacher Assignments page).
+- [x] Build class subject assignment screen (ClassSubjects page).
+- [x] Build assignment proposal and approval screens.
+- [x] Build timetable editor with conflict feedback.
+- [x] Build teacher and student timetable views.
+- [x] Add published timetable version indicator.
 
 ### Tests and gate
 
-- [ ] Teacher qualification and assignment scope are validated.
-- [ ] Teacher, class and classroom conflicts are rejected.
-- [ ] Unauthorized teacher cannot view another assignment.
-- [ ] Published timetable is visible to authorized portals.
-- [ ] Historical assignments remain visible to authorized users.
+- [x] Teacher qualification and assignment scope are validated.
+- [x] Teacher, class and classroom conflicts are rejected.
+- [x] Unauthorized teacher cannot view another assignment.
+- [x] Published timetable is visible to authorized portals.
+- [x] Historical assignments remain visible to authorized users.
 
 ---
 
@@ -360,21 +361,21 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 ### Backend and database
 
 - [x] Maintain assessment and mark foundations.
-- [ ] Add examination and schedule entities.
+- [x] Add examination and schedule entities.
 - [ ] Add assessment types and configurable maximum marks.
 - [ ] Add assessment weights by policy/version.
-- [ ] Add teacher responsibility and class/subject scope.
-- [ ] Add examination attendance.
-- [ ] Add mark statuses: draft, submitted, returned, approved, published.
-- [ ] Add absent, exempt and incomplete states.
-- [ ] Add mark-change history.
+- [x] Add teacher responsibility and class/subject scope.
+- [x] Add examination attendance.
+- [x] Add mark statuses: draft, submitted, returned, approved, published.
+- [x] Add absent, exempt and incomplete states.
+- [x] Add mark-change history.
 - [ ] Enforce no self-approval for marks.
 - [ ] Add controlled post-publication correction.
 
 ### Frontend
 
 - [x] Maintain assessment and grade screens.
-- [ ] Build examination creation and schedule screens.
+- [x] Build examination creation and schedule screens.
 - [ ] Build marks entry with draft/save/submit states.
 - [ ] Build reviewer queue and return-for-correction flow.
 - [ ] Build examination attendance screen.

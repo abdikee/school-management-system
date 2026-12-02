@@ -20,7 +20,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { UserRole, UserStatus, Gender } from '@prisma/client';
+import { UserRole, UserStatus, Gender, EmployeeStatus, EmploymentType } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 
 @ApiTags('users')
@@ -294,6 +294,9 @@ export class UsersController {
     employeeId: string;
     hireDate: string;
     qualification?: string;
+    specialization?: string;
+    employmentStatus?: EmployeeStatus;
+    employmentType?: EmploymentType;
     subjects?: string[];
     schoolId?: string;
   }) {
@@ -446,5 +449,236 @@ export class UsersController {
     }>,
   ) {
     return this.usersService.bulkCreateUsers(users);
+  }
+
+  // ============================================
+  // GUARDIAN VERIFICATION ROUTES
+  // ============================================
+
+  @Post('guardian-links/:id/verify')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify a guardian-student link' })
+  async verifyGuardianLink(
+    @Param('id') id: string,
+    @Body('notes') notes: string | undefined,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.usersService.verifyGuardianLink(id, userId, notes);
+  }
+
+  @Post('guardian-links/:id/revoke')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Revoke a guardian-student link verification' })
+  async revokeGuardianVerification(
+    @Param('id') id: string,
+    @Body('reason') reason: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.usersService.revokeGuardianVerification(id, userId, reason);
+  }
+
+  @Get('students/:studentId/guardians')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR, UserRole.PRINCIPAL)
+  @ApiOperation({ summary: 'Get all guardian links for a student' })
+  async getGuardianLinks(@Param('studentId') studentId: string) {
+    return this.usersService.getGuardianLinks(studentId);
+  }
+
+  // ============================================
+  // ADMISSION ENDPOINTS
+  // ============================================
+  @Post('admissions')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR)
+  @ApiOperation({ summary: 'Create admission application' })
+  async createAdmission(@Body() body: any) {
+    return this.usersService.createAdmission(body);
+  }
+
+  @Get('admissions')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR, UserRole.PRINCIPAL)
+  @ApiOperation({ summary: 'List admission applications' })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  @ApiQuery({ name: 'status', required: false, type: String })
+  @ApiQuery({ name: 'academicYearId', required: false, type: String })
+  @ApiQuery({ name: 'gradeLevelId', required: false, type: String })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  async getAdmissions(
+    @Query('skip') skip?: number,
+    @Query('take') take?: number,
+    @Query('status') status?: string,
+    @Query('academicYearId') academicYearId?: string,
+    @Query('gradeLevelId') gradeLevelId?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.usersService.getAdmissions({ skip: skip ? +skip : 0, take: take ? +take : 50, status, academicYearId, gradeLevelId, search });
+  }
+
+  @Get('admissions/:id')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR, UserRole.PRINCIPAL)
+  @ApiOperation({ summary: 'Get admission application by ID' })
+  async getAdmissionById(@Param('id') id: string) {
+    return this.usersService.getAdmissionById(id);
+  }
+
+  @Put('admissions/:id')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR)
+  @ApiOperation({ summary: 'Update admission application' })
+  async updateAdmission(@Param('id') id: string, @Body() body: any) {
+    return this.usersService.updateAdmission(id, body);
+  }
+
+  @Post('admissions/:id/submit')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Submit admission application for review' })
+  async submitAdmission(@Param('id') id: string) {
+    return this.usersService.submitAdmission(id);
+  }
+
+  @Post('admissions/:id/review')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Review admission application (approve/reject/waitlist/correction)' })
+  async reviewAdmission(
+    @Param('id') id: string,
+    @Body() body: { action: 'APPROVED' | 'REJECTED' | 'WAITLISTED' | 'CORRECTION_REQUESTED'; notes?: string; rejectionReason?: string },
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.usersService.reviewAdmission(id, userId, body.action, body.notes, body.rejectionReason);
+  }
+
+  @Delete('admissions/:id')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete draft or rejected admission application' })
+  async deleteAdmission(@Param('id') id: string) {
+    return this.usersService.deleteAdmission(id);
+  }
+
+  // ============================================
+  // ENROLLMENT HISTORY ENDPOINTS
+  // ============================================
+  @Get('enrollment-history')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR, UserRole.PRINCIPAL)
+  @ApiOperation({ summary: 'Get enrollment history records' })
+  @ApiQuery({ name: 'studentId', required: false })
+  @ApiQuery({ name: 'academicYearId', required: false })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  async getEnrollmentHistory(
+    @Query('studentId') studentId?: string,
+    @Query('academicYearId') academicYearId?: string,
+    @Query('skip') skip?: number,
+    @Query('take') take?: number,
+  ) {
+    return this.usersService.getEnrollmentHistory({ studentId, academicYearId, skip: skip ? +skip : 0, take: take ? +take : 50 });
+  }
+
+  @Post('enrollment-history')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR)
+  @ApiOperation({ summary: 'Create enrollment history record' })
+  async createEnrollmentHistory(@Body() body: { studentId: string; academicYearId: string; gradeLevelId: string; classId?: string; streamId?: string }) {
+    return this.usersService.createEnrollmentHistory(body);
+  }
+
+  // ============================================
+  // TRANSFER REQUEST ENDPOINTS
+  // ============================================
+  @Get('transfer-requests')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR, UserRole.PRINCIPAL)
+  @ApiOperation({ summary: 'List transfer requests' })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'academicYearId', required: false })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  async getTransferRequests(
+    @Query('status') status?: string,
+    @Query('academicYearId') academicYearId?: string,
+    @Query('skip') skip?: number,
+    @Query('take') take?: number,
+  ) {
+    return this.usersService.getTransferRequests({ status, academicYearId, skip: skip ? +skip : 0, take: take ? +take : 50 });
+  }
+
+  @Post('transfer-requests')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR)
+  @ApiOperation({ summary: 'Create a transfer request' })
+  async createTransferRequest(
+    @Body() body: { studentId: string; fromClassId: string; toClassId: string; academicYearId: string; reason: string },
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.usersService.createTransferRequest({ ...body, requestedById: userId });
+  }
+
+  @Post('transfer-requests/:id/approve')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR, UserRole.PRINCIPAL)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Approve a transfer request' })
+  async approveTransferRequest(@Param('id') id: string, @CurrentUser('id') userId: string) {
+    return this.usersService.approveTransferRequest(id, userId);
+  }
+
+  @Post('transfer-requests/:id/reject')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR, UserRole.PRINCIPAL)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reject a transfer request' })
+  async rejectTransferRequest(
+    @Param('id') id: string,
+    @Body('reason') reason: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.usersService.rejectTransferRequest(id, userId, reason);
+  }
+
+  // ============================================
+  // WITHDRAWAL REQUEST ENDPOINTS
+  // ============================================
+  @Get('withdrawal-requests')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR, UserRole.PRINCIPAL)
+  @ApiOperation({ summary: 'List withdrawal requests' })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'academicYearId', required: false })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  async getWithdrawalRequests(
+    @Query('status') status?: string,
+    @Query('academicYearId') academicYearId?: string,
+    @Query('skip') skip?: number,
+    @Query('take') take?: number,
+  ) {
+    return this.usersService.getWithdrawalRequests({ status, academicYearId, skip: skip ? +skip : 0, take: take ? +take : 50 });
+  }
+
+  @Post('withdrawal-requests')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR)
+  @ApiOperation({ summary: 'Create a withdrawal request' })
+  async createWithdrawalRequest(
+    @Body() body: { studentId: string; academicYearId: string; reason: string; effectiveDate: string; refundRequired?: boolean; refundAmount?: number },
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.usersService.createWithdrawalRequest({ ...body, requestedById: userId });
+  }
+
+  @Post('withdrawal-requests/:id/approve')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR, UserRole.PRINCIPAL)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Approve a withdrawal request' })
+  async approveWithdrawalRequest(@Param('id') id: string, @CurrentUser('id') userId: string) {
+    return this.usersService.approveWithdrawalRequest(id, userId);
+  }
+
+  @Post('withdrawal-requests/:id/reject')
+  @Roles(UserRole.ADMIN, UserRole.REGISTRAR, UserRole.PRINCIPAL)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reject a withdrawal request' })
+  async rejectWithdrawalRequest(
+    @Param('id') id: string,
+    @Body('reason') reason: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.usersService.rejectWithdrawalRequest(id, userId, reason);
   }
 }

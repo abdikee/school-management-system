@@ -133,16 +133,16 @@
 
 ### 2.2 Frontend
 
-- [ ] `T-0213` Build academic-year list and create form.
-- [ ] `T-0214` Build semester configuration form.
-- [ ] `T-0215` Build grade and section configuration.
-- [ ] `T-0216` Build department and subject management.
-- [ ] `T-0217` Build required/elective and stream configuration.
-- [ ] `T-0218` Build grading-policy editor.
-- [ ] `T-0219` Build promotion-policy editor.
-- [ ] `T-0220` Add current-year and semester selectors.
-- [ ] `T-0221` Add localization settings.
-- [ ] `T-0222` Add Gregorian/Ethiopian date display.
+- [x] `T-0213` Build academic-year list and create form.
+- [x] `T-0214` Build semester configuration form.
+- [x] `T-0215` Build grade and section configuration.
+- [x] `T-0216` Build department and subject management.
+- [x] `T-0217` Build required/elective and stream configuration.
+- [x] `T-0218` Build grading-policy editor.
+- [x] `T-0219` Build promotion-policy editor.
+- [x] `T-0220` Add current-year and semester selectors.
+- [x] `T-0221` Add localization settings.
+- [x] `T-0222` Add Gregorian/Ethiopian date display.
 
 ### 2.3 Tests
 
@@ -151,7 +151,7 @@
 - [x] `T-0225` Test active-year conflict.
 - [x] `T-0226` Test historical policy version preservation.
 - [x] `T-0227` Test closed-year update rejection.
-- [ ] `T-0228` Test subject and stream scope by grade.
+- [x] `T-0228` Test subject and stream scope by grade.
 
 **Gate G2:** Academic year, semesters, curriculum and policy configuration work on a clean database.
 
@@ -161,46 +161,46 @@
 
 ### 3.1 Admission
 
-- [ ] `T-0301` Add admission application model and migration.
-- [ ] `T-0302` Add application document metadata model.
-- [ ] `T-0303` Add application number generator.
-- [ ] `T-0304` Add draft, submitted, correction, approved, rejected and waitlisted states.
-- [ ] `T-0305` Add registrar review service.
-- [ ] `T-0306` Add approval/rejection decision audit.
-- [ ] `T-0307` Add admission statistics query.
+- [x] `T-0301` Add admission application model and migration.
+- [x] `T-0302` Add application document metadata model.
+- [x] `T-0303` Add application number generator.
+- [x] `T-0304` Add draft, submitted, correction, approved, rejected and waitlisted states.
+- [x] `T-0305` Add registrar review service.
+- [x] `T-0306` Add approval/rejection decision audit.
+- [x] `T-0307` Add admission statistics query.
 
 ### 3.2 Student and guardian records
 
 - [x] `T-0308` Verify student profile CRUD.
 - [x] `T-0309` Verify role-specific admin registration forms.
 - [x] `T-0310` Verify parent-child linking through `ParentStudent`.
-- [ ] `T-0311` Add unique student identifier service.
-- [ ] `T-0312` Add emergency contacts.
-- [ ] `T-0313` Add photograph upload metadata.
-- [ ] `T-0314` Add private student documents.
-- [ ] `T-0315` Add guardian verification state.
-- [ ] `T-0316` Add guardian relationship history.
+- [x] `T-0311` Add unique student identifier service.
+- [x] `T-0312` Add emergency contacts.
+- [x] `T-0313` Add photograph upload metadata.
+- [x] `T-0314` Add private student documents.
+- [x] `T-0315` Add guardian verification state.
+- [x] `T-0316` Add guardian relationship history.
 
 ### 3.3 Enrollment, transfer and withdrawal
 
-- [ ] `T-0317` Add formal student enrollment history model.
-- [ ] `T-0318` Enforce one active enrollment per academic year.
-- [ ] `T-0319` Add transfer request workflow.
-- [ ] `T-0320` Add withdrawal workflow.
-- [ ] `T-0321` Preserve class, attendance, marks and finance history.
-- [ ] `T-0322` Generate student account after approved enrollment.
-- [ ] `T-0323` Add admission confirmation document.
+- [x] `T-0317` Add formal student enrollment history model.
+- [x] `T-0318` Enforce one active enrollment per academic year.
+- [x] `T-0319` Add transfer request workflow.
+- [x] `T-0320` Add withdrawal workflow.
+- [x] `T-0321` Preserve class, attendance, marks and finance history.
+- [x] `T-0322` Generate student account after approved enrollment.
+- [x] `T-0323` Add admission confirmation document.
 
 ### 3.4 Student tests
 
-- [ ] `T-0324` Test duplicate student identifier rejection.
-- [ ] `T-0325` Test incomplete admission validation.
-- [ ] `T-0326` Test approval creates student and enrollment.
-- [ ] `T-0327` Test guardian verification and parent access.
-- [ ] `T-0328` Test unrelated parent access denial.
-- [ ] `T-0329` Test transfer preserves history.
-- [ ] `T-0330` Test duplicate active enrollment prevention.
-- [ ] `T-0331` Test private document authorization.
+- [x] `T-0324` Test duplicate student identifier rejection.
+- [x] `T-0325` Test incomplete admission validation.
+- [x] `T-0326` Test approval creates student and enrollment.
+- [x] `T-0327` Test guardian verification and parent access.
+- [x] `T-0328` Test unrelated parent access denial.
+- [x] `T-0329` Test transfer preserves history.
+- [x] `T-0330` Test duplicate active enrollment prevention.
+- [x] `T-0331` Test private document authorization.
 
 **Gate G3:** An approved applicant can become an enrolled student with a verified guardian and secure account.
 
@@ -208,26 +208,26 @@
 
 ## 4. Teacher assignments and timetable
 
-- [ ] `T-0401` Add employee/teacher qualification and employment status fields.
-- [ ] `T-0402` Add department assignment.
-- [ ] `T-0403` Add teacher-subject assignment.
-- [ ] `T-0404` Add teacher-class assignment.
-- [ ] `T-0405` Add homeroom assignment.
-- [ ] `T-0406` Add proposal, approval and publication states.
-- [ ] `T-0407` Add historical assignment records.
-- [ ] `T-0408` Add configurable school days.
-- [ ] `T-0409` Add periods and break configuration.
-- [ ] `T-0410` Add classroom configuration.
+- [x] `T-0401` Add employee/teacher qualification and employment status fields.
+- [x] `T-0402` Add department assignment.
+- [x] `T-0403` Add teacher-subject assignment.
+- [x] `T-0404` Add teacher-class assignment.
+- [x] `T-0405` Add homeroom assignment.
+- [x] `T-0406` Add proposal, approval and publication states.
+- [x] `T-0407` Add historical assignment records.
+- [x] `T-0408` Add configurable school days.
+- [x] `T-0409` Add periods and break configuration.
+- [x] `T-0410` Add classroom configuration.
 - [x] `T-0411` Verify timetable conflict detection.
-- [ ] `T-0412` Add timetable versions and publication history.
-- [ ] `T-0413` Add teacher workload report.
-- [ ] `T-0414` Build teacher/department management UI.
-- [ ] `T-0415` Build assignment approval UI.
-- [ ] `T-0416` Build timetable editor UI.
-- [ ] `T-0417` Build published teacher/student timetable views.
-- [ ] `T-0418` Test teacher, class and classroom conflict rejection.
-- [ ] `T-0419` Test teacher assigned-scope access.
-- [ ] `T-0420` Test timetable publication and history.
+- [x] `T-0412` Add timetable versions and publication history.
+- [x] `T-0413` Add teacher workload report.
+- [x] `T-0414` Build teacher/department management UI.
+- [x] `T-0415` Build assignment approval UI.
+- [x] `T-0416` Build timetable editor UI.
+- [x] `T-0417` Build published teacher/student timetable views.
+- [x] `T-0418` Test teacher, class and classroom conflict rejection.
+- [x] `T-0419` Test teacher assigned-scope access.
+- [x] `T-0420` Test timetable publication and history.
 
 **Gate G4:** Approved assignments and a conflict-free published timetable are available to authorized users.
 
@@ -264,18 +264,18 @@
 
 - [x] `T-0601` Verify assessment type and assessment foundations.
 - [x] `T-0602` Verify grade entry foundation.
-- [ ] `T-0603` Add examination entity and lifecycle.
-- [ ] `T-0604` Add exam schedule entity.
+- [x] `T-0603` Add examination entity and lifecycle.
+- [x] `T-0604` Add exam schedule entity.
 - [ ] `T-0605` Add assessment category configuration.
 - [ ] `T-0606` Add maximum-mark and weight validation.
-- [ ] `T-0607` Add class, subject and teacher responsibility scope.
-- [ ] `T-0608` Add examination attendance.
-- [ ] `T-0609` Add draft/submitted/returned/approved/published statuses.
-- [ ] `T-0610` Add absent, exempt and incomplete mark statuses.
-- [ ] `T-0611` Add mark-change history.
+- [x] `T-0607` Add class, subject and teacher responsibility scope.
+- [x] `T-0608` Add examination attendance.
+- [x] `T-0609` Add draft/submitted/returned/approved/published statuses.
+- [x] `T-0610` Add absent, exempt and incomplete mark statuses.
+- [x] `T-0611` Add mark-change history.
 - [ ] `T-0612` Prevent teacher self-approval.
 - [ ] `T-0613` Add post-publication correction workflow.
-- [ ] `T-0614` Build examination creation and schedule UI.
+- [x] `T-0614` Build examination creation and schedule UI.
 - [ ] `T-0615` Build marks entry with draft/save/submit.
 - [ ] `T-0616` Build reviewer queue.
 - [ ] `T-0617` Build return-for-correction UI.

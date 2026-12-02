@@ -11,6 +11,7 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 
@@ -19,8 +20,19 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { UserRole, AttendanceStatus, AttendanceSessionStatus } from '@prisma/client';
+import { UserRole, AttendanceStatus, AttendanceSessionStatus, CorrectionStatus, LeaveType } from '@prisma/client';
 import { Prisma } from '@prisma/client';
+
+import {
+  RequestCorrectionDto,
+  ReviewCorrectionDto,
+  ReopenSessionDto,
+  RecordStaffAttendanceDto,
+  UpdateStaffAttendanceDto,
+  CreateLeaveRequestDto,
+  ReviewLeaveRequestDto,
+  UpsertAttendanceSettingDto,
+} from './dto/attendance.dto';
 
 @ApiTags('attendance')
 @Controller('attendance')
@@ -392,5 +404,320 @@ export class AttendanceController {
       dateTo: dateTo ? new Date(dateTo) : undefined,
       classId,
     });
+  }
+
+  // ============================================
+  // ATTENDANCE CORRECTION OPERATIONS
+  // ============================================
+
+  @Post('corrections')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Request attendance correction' })
+  async requestCorrection(
+    @Body() dto: RequestCorrectionDto,
+    @Query('attendanceId') attendanceId: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.attendanceService.requestCorrection({
+      attendanceId,
+      requestedStatus: dto.requestedStatus,
+      reason: dto.reason,
+      requestedById: userId,
+    });
+  }
+
+  @Get('corrections')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR)
+  @ApiOperation({ summary: 'Get attendance corrections with filters' })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  @ApiQuery({ name: 'status', required: false, enum: CorrectionStatus })
+  @ApiQuery({ name: 'classId', required: false, type: String })
+  @ApiQuery({ name: 'studentId', required: false, type: String })
+  @ApiQuery({ name: 'dateFrom', required: false, type: String })
+  @ApiQuery({ name: 'dateTo', required: false, type: String })
+  async getCorrections(
+    @Query('skip') skip?: number,
+    @Query('take') take?: number,
+    @Query('status') status?: CorrectionStatus,
+    @Query('classId') classId?: string,
+    @Query('studentId') studentId?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    return this.attendanceService.getCorrections({
+      skip: skip ? Number(skip) : 0,
+      take: take ? Number(take) : 10,
+      status,
+      classId,
+      studentId,
+      dateFrom: dateFrom ? new Date(dateFrom) : undefined,
+      dateTo: dateTo ? new Date(dateTo) : undefined,
+    });
+  }
+
+  @Put('corrections/:id/review')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR)
+  @ApiOperation({ summary: 'Review (approve/reject) attendance correction' })
+  async reviewCorrection(
+    @Param('id') id: string,
+    @Body() dto: ReviewCorrectionDto,
+    @CurrentUser('id') userId: string,
+    @Query('status') status: 'APPROVED' | 'REJECTED',
+  ) {
+    if (!['APPROVED', 'REJECTED'].includes(status)) {
+      throw new BadRequestException('Status must be APPROVED or REJECTED');
+    }
+    return this.attendanceService.reviewCorrection(id, {
+      status: status as CorrectionStatus,
+      reviewedById: userId,
+      reviewNotes: dto.reviewNotes,
+    });
+  }
+
+  // ============================================
+  // SESSION LOCK/REOPEN WORKFLOW
+  // ============================================
+
+  @Put('sessions/:id/lock')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Lock closed attendance session' })
+  async lockSession(
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.attendanceService.lockSession(id, userId);
+  }
+
+  @Put('sessions/:id/reopen')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.REGISTRAR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reopen locked attendance session' })
+  async reopenSession(
+    @Param('id') id: string,
+    @Body() dto: ReopenSessionDto,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.attendanceService.reopenSession(id, {
+      reason: dto.reason,
+      reopenedById: userId,
+    });
+  }
+
+  // ============================================
+  // STAFF ATTENDANCE OPERATIONS
+  // ============================================
+
+  @Post('staff')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.HR_OFFICER)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Record staff attendance' })
+  async recordStaffAttendance(
+    @Body() dto: RecordStaffAttendanceDto,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.attendanceService.recordStaffAttendance({
+      ...dto,
+      date: new Date(dto.date),
+      checkIn: dto.checkIn ? new Date(dto.checkIn) : undefined,
+      checkOut: dto.checkOut ? new Date(dto.checkOut) : undefined,
+      recordedById: userId,
+    });
+  }
+
+  @Get('staff')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.HR_OFFICER)
+  @ApiOperation({ summary: 'Get staff attendance records with filters' })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  @ApiQuery({ name: 'employeeId', required: false, type: String })
+  @ApiQuery({ name: 'date', required: false, type: String })
+  @ApiQuery({ name: 'dateFrom', required: false, type: String })
+  @ApiQuery({ name: 'dateTo', required: false, type: String })
+  @ApiQuery({ name: 'status', required: false, enum: AttendanceStatus })
+  async getStaffAttendances(
+    @Query('skip') skip?: number,
+    @Query('take') take?: number,
+    @Query('employeeId') employeeId?: string,
+    @Query('date') date?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('status') status?: AttendanceStatus,
+  ) {
+    return this.attendanceService.getStaffAttendances({
+      skip: skip ? Number(skip) : 0,
+      take: take ? Number(take) : 10,
+      employeeId,
+      date: date ? new Date(date) : undefined,
+      dateFrom: dateFrom ? new Date(dateFrom) : undefined,
+      dateTo: dateTo ? new Date(dateTo) : undefined,
+      status,
+    });
+  }
+
+  @Get('staff/:id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.HR_OFFICER)
+  @ApiOperation({ summary: 'Get staff attendance record by ID' })
+  async getStaffAttendanceById(@Param('id') id: string) {
+    return this.attendanceService.getStaffAttendanceById(id);
+  }
+
+  @Put('staff/:id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.HR_OFFICER)
+  @ApiOperation({ summary: 'Update staff attendance record' })
+  async updateStaffAttendance(
+    @Param('id') id: string,
+    @Body() dto: UpdateStaffAttendanceDto,
+  ) {
+    return this.attendanceService.updateStaffAttendance(id, {
+      ...dto,
+      checkIn: dto.checkIn ? new Date(dto.checkIn) : undefined,
+      checkOut: dto.checkOut ? new Date(dto.checkOut) : undefined,
+    });
+  }
+
+  @Delete('staff/:id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.HR_OFFICER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete staff attendance record' })
+  async deleteStaffAttendance(@Param('id') id: string) {
+    return this.attendanceService.deleteStaffAttendance(id);
+  }
+
+  // ============================================
+  // LEAVE REQUEST OPERATIONS
+  // ============================================
+
+  @Post('leave')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.HR_OFFICER, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create leave request' })
+  async createLeaveRequest(
+    @Body() dto: CreateLeaveRequestDto,
+    @CurrentUser('id') userId: string,
+  ) {
+    // If the current user is the employee (not admin), use their employee ID
+    let employeeId = dto.employeeId;
+    if (!employeeId) {
+      const employee = await this.attendanceService['prisma'].employee.findUnique({
+        where: { userId },
+      });
+      if (!employee) {
+        throw new BadRequestException('Employee profile not found');
+      }
+      employeeId = employee.id;
+    }
+    return this.attendanceService.createLeaveRequest({
+      employeeId,
+      type: dto.type,
+      startDate: new Date(dto.startDate),
+      endDate: new Date(dto.endDate),
+      reason: dto.reason,
+    });
+  }
+
+  @Get('leave')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.HR_OFFICER)
+  @ApiOperation({ summary: 'Get leave requests with filters' })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  @ApiQuery({ name: 'employeeId', required: false, type: String })
+  @ApiQuery({ name: 'status', required: false, type: String })
+  @ApiQuery({ name: 'type', required: false, enum: LeaveType })
+  @ApiQuery({ name: 'dateFrom', required: false, type: String })
+  @ApiQuery({ name: 'dateTo', required: false, type: String })
+  async getLeaveRequests(
+    @Query('skip') skip?: number,
+    @Query('take') take?: number,
+    @Query('employeeId') employeeId?: string,
+    @Query('status') status?: string,
+    @Query('type') type?: LeaveType,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    return this.attendanceService.getLeaveRequests({
+      skip: skip ? Number(skip) : 0,
+      take: take ? Number(take) : 10,
+      employeeId,
+      status,
+      type,
+      dateFrom: dateFrom ? new Date(dateFrom) : undefined,
+      dateTo: dateTo ? new Date(dateTo) : undefined,
+    });
+  }
+
+  @Get('leave/my')
+  @Roles(UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.HR_OFFICER)
+  @ApiOperation({ summary: 'Get my leave requests' })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  @ApiQuery({ name: 'status', required: false, type: String })
+  async getMyLeaveRequests(
+    @CurrentUser('id') userId: string,
+    @Query('skip') skip?: number,
+    @Query('take') take?: number,
+    @Query('status') status?: string,
+  ) {
+    const employee = await this.attendanceService['prisma'].employee.findUnique({
+      where: { userId },
+    });
+    if (!employee) {
+      throw new NotFoundException('Employee profile not found');
+    }
+    return this.attendanceService.getLeaveRequests({
+      skip: skip ? Number(skip) : 0,
+      take: take ? Number(take) : 10,
+      employeeId: employee.id,
+      status,
+    });
+  }
+
+  @Get('leave/:id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.HR_OFFICER)
+  @ApiOperation({ summary: 'Get leave request by ID' })
+  async getLeaveRequestById(@Param('id') id: string) {
+    return this.attendanceService.getLeaveRequestById(id);
+  }
+
+  @Put('leave/:id/review')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.HR_OFFICER)
+  @ApiOperation({ summary: 'Review (approve/reject) leave request' })
+  async reviewLeaveRequest(
+    @Param('id') id: string,
+    @Body() dto: ReviewLeaveRequestDto,
+    @CurrentUser('id') userId: string,
+    @Query('status') status: 'APPROVED' | 'REJECTED',
+  ) {
+    if (!['APPROVED', 'REJECTED'].includes(status)) {
+      throw new BadRequestException('Status must be APPROVED or REJECTED');
+    }
+    return this.attendanceService.reviewLeaveRequest(id, {
+      status,
+      reviewedById: userId,
+      rejectionReason: dto.rejectionReason,
+    });
+  }
+
+  // ============================================
+  // ATTENDANCE SETTINGS
+  // ============================================
+
+  @Get('settings/:schoolId')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD)
+  @ApiOperation({ summary: 'Get attendance settings for a school' })
+  async getAttendanceSettings(@Param('schoolId') schoolId: string) {
+    return this.attendanceService.getAttendanceSettings(schoolId);
+  }
+
+  @Put('settings/:schoolId')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD)
+  @ApiOperation({ summary: 'Update attendance settings for a school' })
+  async updateAttendanceSettings(
+    @Param('schoolId') schoolId: string,
+    @Body() dto: UpsertAttendanceSettingDto,
+  ) {
+    return this.attendanceService.updateAttendanceSettings(schoolId, dto);
   }
 }

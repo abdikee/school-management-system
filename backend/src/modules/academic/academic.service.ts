@@ -3,16 +3,25 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AcademicYearStatus,
+  AssignmentWorkflowStatus,
   Prisma,
   SemesterName,
   SemesterStatus,
   SubjectCategory,
   StreamType,
+  TimetableStatus,
+  UserRole,
 } from '@prisma/client';
+
+export interface ScopedActor {
+  id: string;
+  role: UserRole;
+}
 
 @Injectable()
 export class AcademicService {
@@ -676,12 +685,15 @@ export class AcademicService {
       throw new ConflictException('Stream with this code already exists in this grade level and school');
     }
 
-    // Verify grade level exists
+    // Verify grade level exists and belongs to the school
     const gradeLevel = await this.prisma.gradeLevel.findUnique({
       where: { id: data.gradeLevelId },
     });
     if (!gradeLevel) {
       throw new NotFoundException('Grade level not found');
+    }
+    if (gradeLevel.schoolId !== data.schoolId) {
+      throw new BadRequestException('Grade level does not belong to the specified school');
     }
 
     return this.prisma.stream.create({
@@ -781,6 +793,13 @@ export class AcademicService {
       throw new NotFoundException('Subject not found');
     }
 
+    // Enforce subject and stream belong to the same grade level
+    if (subject.gradeLevelId !== stream.gradeLevelId) {
+      throw new BadRequestException(
+        'Subject grade level does not match the stream grade level',
+      );
+    }
+
     return this.prisma.subjectCombination.create({
       data: {
         streamId: data.streamId,
@@ -818,12 +837,16 @@ export class AcademicService {
   // TEACHER ASSIGNMENT OPERATIONS
   // ============================================
 
-  async createTeacherAssignment(data: {
-    teacherId: string;
-    departmentId: string;
-    subjectId?: string;
-    academicYearId: string;
-  }) {
+  async createTeacherAssignment(
+    data: {
+      teacherId: string;
+      departmentId: string;
+      subjectId?: string;
+      academicYearId: string;
+      notes?: string;
+    },
+    actorId?: string,
+  ) {
     // Check for duplicate assignment - use findFirst since subjectId can be null
     const existing = await this.prisma.teacherAssignment.findFirst({
       where: {
@@ -871,29 +894,81 @@ export class AcademicService {
       }
     }
 
-    return this.prisma.teacherAssignment.create({
-      data,
-      include: {
-        teacher: { include: { user: true } },
-        department: true,
-        subject: true,
-        academicYear: true,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.teacherAssignment.create({
+        data: {
+          teacherId: data.teacherId,
+          departmentId: data.departmentId,
+          subjectId: data.subjectId,
+          academicYearId: data.academicYearId,
+          notes: data.notes,
+          status: AssignmentWorkflowStatus.DRAFT,
+        },
+        include: {
+          teacher: { include: { user: true } },
+          department: true,
+          subject: true,
+          academicYear: true,
+        },
+      });
+
+      await tx.teacherAssignmentHistory.create({
+        data: {
+          assignmentId: created.id,
+          previousStatus: null,
+          newStatus: AssignmentWorkflowStatus.DRAFT,
+          changedById: actorId ?? null,
+          reason: data.notes ?? 'Assignment created',
+          snapshot: {
+            teacherId: created.teacherId,
+            departmentId: created.departmentId,
+            subjectId: created.subjectId,
+            academicYearId: created.academicYearId,
+            isActive: created.isActive,
+          },
+        },
+      });
+
+      return created;
     });
   }
 
-  async getTeacherAssignments(params: {
-    skip?: number;
-    take?: number;
-    teacherId?: string;
-    departmentId?: string;
-    academicYearId?: string;
-  }) {
-    const { skip, take, teacherId, departmentId, academicYearId } = params;
+  async getTeacherAssignments(
+    params: {
+      skip?: number;
+      take?: number;
+      teacherId?: string;
+      departmentId?: string;
+      academicYearId?: string;
+      status?: AssignmentWorkflowStatus;
+    },
+    actor?: ScopedActor,
+  ) {
+    const { skip, take, teacherId, departmentId, academicYearId, status } = params;
     const where: Prisma.TeacherAssignmentWhereInput = {};
-    if (teacherId) where.teacherId = teacherId;
+
+    if (
+      actor &&
+      (actor.role === UserRole.TEACHER || actor.role === UserRole.HOMEROOM_TEACHER)
+    ) {
+      const ownTeacher = await this.prisma.teacher.findUnique({
+        where: { userId: actor.id },
+        select: { id: true },
+      });
+      if (!ownTeacher) {
+        throw new ForbiddenException('Teacher profile not found for current user');
+      }
+      if (teacherId && teacherId !== ownTeacher.id) {
+        throw new ForbiddenException('Teachers can only view their own assignments');
+      }
+      where.teacherId = ownTeacher.id;
+    } else if (teacherId) {
+      where.teacherId = teacherId;
+    }
+
     if (departmentId) where.departmentId = departmentId;
     if (academicYearId) where.academicYearId = academicYearId;
+    if (status) where.status = status;
 
     const [data, total] = await Promise.all([
       this.prisma.teacherAssignment.findMany({
@@ -914,7 +989,7 @@ export class AcademicService {
     return { data, total };
   }
 
-  async getTeacherAssignmentById(id: string) {
+  async getTeacherAssignmentById(id: string, actor?: ScopedActor) {
     const assignment = await this.prisma.teacherAssignment.findUnique({
       where: { id },
       include: {
@@ -922,24 +997,54 @@ export class AcademicService {
         department: true,
         subject: true,
         academicYear: true,
+        history: { orderBy: { createdAt: 'desc' } },
       },
     });
 
     if (!assignment) {
       throw new NotFoundException('Teacher assignment not found');
     }
+
+    if (
+      actor &&
+      (actor.role === UserRole.TEACHER || actor.role === UserRole.HOMEROOM_TEACHER) &&
+      assignment.teacher?.userId !== actor.id
+    ) {
+      throw new ForbiddenException('Teachers can only view their own assignments');
+    }
+
     return assignment;
   }
 
   async updateTeacherAssignment(id: string, data: Prisma.TeacherAssignmentUpdateInput) {
+    const existing = await this.prisma.teacherAssignment.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Teacher assignment not found');
+    }
+    if (existing.status === AssignmentWorkflowStatus.PUBLISHED) {
+      throw new ConflictException('Published teacher assignments cannot be edited directly');
+    }
+
     return this.prisma.teacherAssignment.update({
       where: { id },
       data,
-      include: { teacher: { include: { user: true } }, department: true, subject: true },
+      include: {
+        teacher: { include: { user: true } },
+        department: true,
+        subject: true,
+        academicYear: true,
+      },
     });
   }
 
   async deleteTeacherAssignment(id: string) {
+    const existing = await this.prisma.teacherAssignment.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Teacher assignment not found');
+    }
+    if (existing.status === AssignmentWorkflowStatus.PUBLISHED) {
+      throw new ConflictException('Published teacher assignments cannot be deleted');
+    }
     return this.prisma.teacherAssignment.delete({ where: { id } });
   }
 
@@ -1240,48 +1345,143 @@ export class AcademicService {
   // TIMETABLE OPERATIONS
   // ============================================
 
-  async createTimetableEntry(data: {
+  private parseTimeMinutes(time: string): number {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  }
+
+  private async validateTimetableEntryRules(params: {
+    excludeId?: string;
     classId: string;
     subjectId: string;
-    teacherId?: string;
-    dayOfWeek: number; // 0-6
-    startTime: string; // HH:mm
-    endTime: string; // HH:mm
-    room?: string;
+    teacherId?: string | null;
+    timetableId?: string | null;
+    periodId?: string | null;
+    classroomId?: string | null;
+    semesterId?: string | null;
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+    room?: string | null;
   }) {
-    // Validate time format
     const timeRegex = /^([01]?[0-9]|2[0-3]):[0-5][0-9]$/;
-    if (!timeRegex.test(data.startTime) || !timeRegex.test(data.endTime)) {
+    if (!timeRegex.test(params.startTime) || !timeRegex.test(params.endTime)) {
       throw new BadRequestException('Invalid time format. Use HH:mm');
     }
-
-    // Check for conflicts
-    const conflict = await this.prisma.timetableEntry.findFirst({
-      where: {
-        classId: data.classId,
-        dayOfWeek: data.dayOfWeek,
-        OR: [
-          { startTime: { lte: data.startTime }, endTime: { gt: data.startTime } },
-          { startTime: { lt: data.endTime }, endTime: { gte: data.endTime } },
-          { startTime: { gte: data.startTime }, endTime: { lte: data.endTime } },
-        ],
-      },
-    });
-    if (conflict) {
-      throw new ConflictException('Time slot conflicts with existing entry');
+    if (this.parseTimeMinutes(params.startTime) >= this.parseTimeMinutes(params.endTime)) {
+      throw new BadRequestException('End time must be after start time');
+    }
+    if (params.dayOfWeek < 0 || params.dayOfWeek > 6) {
+      throw new BadRequestException('dayOfWeek must be between 0 and 6');
     }
 
-    // If teacher specified, check teacher conflicts
-    if (data.teacherId) {
+    const cls = await this.prisma.class.findUnique({
+      where: { id: params.classId },
+      include: { gradeLevel: true },
+    });
+    if (!cls) {
+      throw new NotFoundException('Class not found');
+    }
+
+    // Verify class-subject assignment exists
+    const classSubject = await this.prisma.classSubject.findUnique({
+      where: { classId_subjectId: { classId: params.classId, subjectId: params.subjectId } },
+    });
+    if (!classSubject) {
+      throw new BadRequestException('Subject not assigned to this class');
+    }
+
+    // Validate timetable version is editable when provided
+    if (params.timetableId) {
+      const timetable = await this.prisma.timetable.findUnique({
+        where: { id: params.timetableId },
+      });
+      if (!timetable) {
+        throw new NotFoundException('Timetable version not found');
+      }
+      if (timetable.status !== TimetableStatus.DRAFT) {
+        throw new ConflictException('Only DRAFT timetable versions can be modified');
+      }
+    }
+
+    // Validate configured school days if school days exist for this school
+    const schoolDaysCount = await this.prisma.schoolDayConfig.count({
+      where: { schoolId: cls.gradeLevel.schoolId },
+    });
+    if (schoolDaysCount > 0) {
+      const configuredDay = await this.prisma.schoolDayConfig.findUnique({
+        where: {
+          schoolId_dayOfWeek: {
+            schoolId: cls.gradeLevel.schoolId,
+            dayOfWeek: params.dayOfWeek,
+          },
+        },
+      });
+      if (!configuredDay || !configuredDay.isActive) {
+        throw new BadRequestException('Selected day is not an active school day');
+      }
+    }
+
+    // Validate period when specified (reject breaks / inactive periods)
+    if (params.periodId) {
+      const period = await this.prisma.period.findUnique({
+        where: { id: params.periodId },
+      });
+      if (!period || !period.isActive) {
+        throw new BadRequestException('Selected period is invalid or inactive');
+      }
+      if (period.isBreak) {
+        throw new BadRequestException('Cannot schedule a class during a break period');
+      }
+    }
+
+    // Validate classroom when specified
+    let resolvedRoom = params.room?.trim() || null;
+    if (params.classroomId) {
+      const classroom = await this.prisma.classroom.findUnique({
+        where: { id: params.classroomId },
+      });
+      if (!classroom || !classroom.isActive) {
+        throw new BadRequestException('Selected classroom is invalid or inactive');
+      }
+      if (!resolvedRoom) {
+        resolvedRoom = classroom.name;
+      }
+    }
+
+    const overlapFilter: Prisma.TimetableEntryWhereInput[] = [
+      { startTime: { lte: params.startTime }, endTime: { gt: params.startTime } },
+      { startTime: { lt: params.endTime }, endTime: { gte: params.endTime } },
+      { startTime: { gte: params.startTime }, endTime: { lte: params.endTime } },
+    ];
+
+    const scopeWhere: Prisma.TimetableEntryWhereInput = {
+      dayOfWeek: params.dayOfWeek,
+      isActive: true,
+      OR: overlapFilter,
+      ...(params.excludeId ? { id: { not: params.excludeId } } : {}),
+      ...(params.timetableId
+        ? { timetableId: params.timetableId }
+        : { timetableId: null }),
+    };
+
+    // 1. Class conflict
+    const classConflict = await this.prisma.timetableEntry.findFirst({
+      where: {
+        ...scopeWhere,
+        classId: params.classId,
+      },
+    });
+    if (classConflict) {
+      throw new ConflictException('Time slot conflicts with existing class entry');
+    }
+
+    // 2. Teacher conflict
+    if (params.teacherId) {
       const teacherConflict = await this.prisma.timetableEntry.findFirst({
         where: {
-          teacherId: data.teacherId,
-          dayOfWeek: data.dayOfWeek,
-          OR: [
-            { startTime: { lte: data.startTime }, endTime: { gt: data.startTime } },
-            { startTime: { lt: data.endTime }, endTime: { gte: data.endTime } },
-            { startTime: { gte: data.startTime }, endTime: { lte: data.endTime } },
-          ],
+          ...scopeWhere,
+          teacherId: params.teacherId,
         },
       });
       if (teacherConflict) {
@@ -1289,55 +1489,267 @@ export class AcademicService {
       }
     }
 
-    // Verify class-subject exists
-    const classSubject = await this.prisma.classSubject.findUnique({
-      where: { classId_subjectId: { classId: data.classId, subjectId: data.subjectId } },
-    });
-    if (!classSubject) {
-      throw new BadRequestException('Subject not assigned to this class');
+    // 3. Classroom / room conflict
+    if (params.classroomId) {
+      const classroomConflict = await this.prisma.timetableEntry.findFirst({
+        where: {
+          ...scopeWhere,
+          classroomId: params.classroomId,
+        },
+      });
+      if (classroomConflict) {
+        throw new ConflictException('Classroom has a conflict at this time');
+      }
+    } else if (resolvedRoom) {
+      const roomConflict = await this.prisma.timetableEntry.findFirst({
+        where: {
+          ...scopeWhere,
+          room: { equals: resolvedRoom, mode: 'insensitive' },
+        },
+      });
+      if (roomConflict) {
+        throw new ConflictException('Classroom/room has a conflict at this time');
+      }
     }
 
+    return { resolvedRoom };
+  }
+
+  async createTimetableEntry(data: {
+    classId: string;
+    subjectId: string;
+    teacherId?: string;
+    timetableId?: string;
+    periodId?: string;
+    classroomId?: string;
+    semesterId?: string;
+    dayOfWeek: number; // 0-6
+    startTime: string; // HH:mm
+    endTime: string; // HH:mm
+    room?: string;
+  }) {
+    let startTime = data.startTime;
+    let endTime = data.endTime;
+
+    if (data.periodId) {
+      const period = await this.prisma.period.findUnique({ where: { id: data.periodId } });
+      if (period) {
+        startTime = startTime || period.startTime;
+        endTime = endTime || period.endTime;
+      }
+    }
+
+    const { resolvedRoom } = await this.validateTimetableEntryRules({
+      classId: data.classId,
+      subjectId: data.subjectId,
+      teacherId: data.teacherId,
+      timetableId: data.timetableId,
+      periodId: data.periodId,
+      classroomId: data.classroomId,
+      semesterId: data.semesterId,
+      dayOfWeek: data.dayOfWeek,
+      startTime,
+      endTime,
+      room: data.room,
+    });
+
     return this.prisma.timetableEntry.create({
-      data,
+      data: {
+        classId: data.classId,
+        subjectId: data.subjectId,
+        teacherId: data.teacherId || null,
+        timetableId: data.timetableId || null,
+        periodId: data.periodId || null,
+        classroomId: data.classroomId || null,
+        semesterId: data.semesterId || null,
+        dayOfWeek: data.dayOfWeek,
+        startTime,
+        endTime,
+        room: resolvedRoom,
+      },
       include: {
         class: { include: { gradeLevel: true } },
         subject: true,
         teacher: { include: { user: true } },
+        period: true,
+        classroom: true,
+        timetable: true,
       },
     });
   }
 
-  async getTimetable(classId: string) {
+  async getTimetable(classId: string, actor?: ScopedActor, timetableId?: string) {
+    const restrictedRoles = new Set<UserRole>([
+      UserRole.TEACHER,
+      UserRole.HOMEROOM_TEACHER,
+      UserRole.STUDENT,
+      UserRole.PARENT,
+    ]);
+
+    if (actor?.role === UserRole.STUDENT) {
+      const student = await this.prisma.student.findUnique({
+        where: { userId: actor.id },
+        select: { classId: true },
+      });
+      if (!student || student.classId !== classId) {
+        throw new ForbiddenException('Students can only view their own class timetable');
+      }
+    } else if (actor?.role === UserRole.PARENT) {
+      const linkedChild = await this.prisma.student.findFirst({
+        where: {
+          classId,
+          OR: [
+            { parent: { userId: actor.id } },
+            { parentRelations: { some: { isVerified: true, parent: { userId: actor.id } } } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!linkedChild) {
+        throw new ForbiddenException('Parents can only view timetables for verified linked students');
+      }
+    }
+
+    const where: Prisma.TimetableEntryWhereInput = {
+      classId,
+      isActive: true,
+    };
+
+    if (timetableId) {
+      where.timetableId = timetableId;
+    }
+
+    if (actor && restrictedRoles.has(actor.role)) {
+      where.OR = [
+        { timetableId: null },
+        { timetable: { status: TimetableStatus.PUBLISHED } },
+      ];
+    }
+
     return this.prisma.timetableEntry.findMany({
-      where: { classId, isActive: true },
+      where,
       include: {
         subject: true,
         teacher: { include: { user: true } },
+        period: true,
+        classroom: true,
+        timetable: true,
       },
       orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
     });
   }
 
-  async getTeacherTimetable(teacherId: string) {
+  async getTeacherTimetable(teacherId: string, actor?: ScopedActor, timetableId?: string) {
+    if (
+      actor &&
+      (actor.role === UserRole.TEACHER || actor.role === UserRole.HOMEROOM_TEACHER)
+    ) {
+      const teacher = await this.prisma.teacher.findUnique({
+        where: { id: teacherId },
+        select: { userId: true },
+      });
+      if (!teacher || teacher.userId !== actor.id) {
+        throw new ForbiddenException('Teachers can only view their own timetable');
+      }
+    }
+
+    const where: Prisma.TimetableEntryWhereInput = {
+      teacherId,
+      isActive: true,
+      ...(timetableId ? { timetableId } : {}),
+    };
+
+    if (
+      actor &&
+      (actor.role === UserRole.TEACHER || actor.role === UserRole.HOMEROOM_TEACHER)
+    ) {
+      where.OR = [
+        { timetableId: null },
+        { timetable: { status: TimetableStatus.PUBLISHED } },
+      ];
+    }
+
     return this.prisma.timetableEntry.findMany({
-      where: { teacherId, isActive: true },
+      where,
       include: {
         class: { include: { gradeLevel: true } },
         subject: true,
+        period: true,
+        classroom: true,
+        timetable: true,
       },
       orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
     });
   }
 
-  async updateTimetableEntry(id: string, data: Prisma.TimetableEntryUpdateInput) {
+  async updateTimetableEntry(
+    id: string,
+    data: {
+      subjectId?: string;
+      teacherId?: string | null;
+      timetableId?: string | null;
+      periodId?: string | null;
+      classroomId?: string | null;
+      semesterId?: string | null;
+      dayOfWeek?: number;
+      startTime?: string;
+      endTime?: string;
+      room?: string | null;
+      isActive?: boolean;
+    },
+  ) {
+    const existing = await this.prisma.timetableEntry.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Timetable entry not found');
+    }
+
+    const merged = {
+      classId: existing.classId,
+      subjectId: data.subjectId ?? existing.subjectId,
+      teacherId: data.teacherId !== undefined ? data.teacherId : existing.teacherId,
+      timetableId: data.timetableId !== undefined ? data.timetableId : existing.timetableId,
+      periodId: data.periodId !== undefined ? data.periodId : existing.periodId,
+      classroomId: data.classroomId !== undefined ? data.classroomId : existing.classroomId,
+      semesterId: data.semesterId !== undefined ? data.semesterId : existing.semesterId,
+      dayOfWeek: data.dayOfWeek ?? existing.dayOfWeek,
+      startTime: data.startTime ?? existing.startTime,
+      endTime: data.endTime ?? existing.endTime,
+      room: data.room !== undefined ? data.room : existing.room,
+    };
+
+    const { resolvedRoom } = await this.validateTimetableEntryRules({
+      excludeId: id,
+      ...merged,
+    });
+
     return this.prisma.timetableEntry.update({
       where: { id },
-      data,
-      include: { class: true, subject: true, teacher: { include: { user: true } } },
+      data: {
+        ...data,
+        room: resolvedRoom,
+      },
+      include: {
+        class: true,
+        subject: true,
+        teacher: { include: { user: true } },
+        period: true,
+        classroom: true,
+        timetable: true,
+      },
     });
   }
 
   async deleteTimetableEntry(id: string) {
+    const existing = await this.prisma.timetableEntry.findUnique({
+      where: { id },
+      include: { timetable: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Timetable entry not found');
+    }
+    if (existing.timetable && existing.timetable.status !== TimetableStatus.DRAFT) {
+      throw new ConflictException('Cannot delete entries from a published or archived timetable');
+    }
     return this.prisma.timetableEntry.delete({ where: { id } });
   }
 

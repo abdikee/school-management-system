@@ -5,7 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { Prisma, UserRole, UserStatus, Gender } from '@prisma/client';
+import { Prisma, UserRole, UserStatus, Gender, AdmissionStatus, EmployeeStatus, EmploymentType } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 
@@ -33,6 +33,9 @@ interface CreateTeacherInput extends CreateUserInput {
   employeeId: string;
   hireDate: Date;
   qualification?: string;
+  specialization?: string;
+  employmentStatus?: EmployeeStatus;
+  employmentType?: EmploymentType;
   subjects?: string[];
 }
 
@@ -459,6 +462,9 @@ export class UsersService {
             employeeId: data.employeeId,
             hireDate: data.hireDate,
             qualification: data.qualification,
+            specialization: data.specialization,
+            employmentStatus: data.employmentStatus ?? EmployeeStatus.ACTIVE,
+            employmentType: data.employmentType ?? EmploymentType.FULL_TIME,
             taughtSubjects: data.subjects || [],
           },
         },
@@ -733,5 +739,480 @@ export class UsersService {
     }
 
     return { created: results.length, errors };
+  }
+
+  // ============================================
+  // GUARDIAN VERIFICATION METHODS
+  // ============================================
+
+  async verifyGuardianLink(parentStudentId: string, verifiedById: string, notes?: string) {
+    const link = await this.prisma.parentStudent.findUnique({ where: { id: parentStudentId } });
+    if (!link) throw new NotFoundException('Guardian link not found');
+
+    const updated = await this.prisma.parentStudent.update({
+      where: { id: parentStudentId },
+      data: {
+        isVerified: true,
+        verifiedAt: new Date(),
+        verifiedById,
+        verificationNotes: notes,
+      },
+      include: {
+        parent: { include: { user: true } },
+        student: { include: { user: true } },
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: verifiedById,
+        action: 'UPDATE',
+        entity: 'ParentStudent',
+        entityId: parentStudentId,
+        newData: { isVerified: true, notes },
+      },
+    });
+
+    return updated;
+  }
+
+  async revokeGuardianVerification(parentStudentId: string, revokedById: string, reason: string) {
+    const link = await this.prisma.parentStudent.findUnique({ where: { id: parentStudentId } });
+    if (!link) throw new NotFoundException('Guardian link not found');
+
+    const updated = await this.prisma.parentStudent.update({
+      where: { id: parentStudentId },
+      data: { isVerified: false, verifiedAt: null, verificationNotes: reason },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: revokedById,
+        action: 'UPDATE',
+        entity: 'ParentStudent',
+        entityId: parentStudentId,
+        newData: { isVerified: false, reason },
+      },
+    });
+
+    return updated;
+  }
+
+  async getGuardianLinks(studentId: string) {
+    return this.prisma.parentStudent.findMany({
+      where: { studentId },
+      include: {
+        parent: {
+          include: {
+            user: { select: { id: true, firstName: true, lastName: true, email: true } },
+          },
+        },
+      },
+    });
+  }
+
+  // ============================================
+  // ADMISSION OPERATIONS
+  // ============================================
+  private generateApplicationNo(): string {
+    const year = new Date().getFullYear();
+    const random = randomBytes(3).toString('hex').toUpperCase();
+    return `APP-${year}-${random}`;
+  }
+
+  async createAdmission(data: {
+    academicYearId: string;
+    gradeLevelId: string;
+    firstName: string;
+    lastName: string;
+    dateOfBirth: string;
+    gender: Gender;
+    previousSchool?: string;
+    previousGrade?: string;
+    address?: string;
+    phone?: string;
+    email?: string;
+    parentFirstName?: string;
+    parentLastName?: string;
+    parentRelationship?: string;
+    parentPhone?: string;
+    parentEmail?: string;
+  }) {
+    const applicationNo = this.generateApplicationNo();
+    const application = await this.prisma.admissionApplication.create({
+      data: {
+        applicationNo,
+        academicYearId: data.academicYearId,
+        gradeLevelId: data.gradeLevelId,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        dateOfBirth: new Date(data.dateOfBirth),
+        gender: data.gender,
+        previousSchool: data.previousSchool,
+        previousGrade: data.previousGrade,
+        address: data.address,
+        phone: data.phone,
+        email: data.email,
+        status: 'DRAFT',
+        ...(data.parentFirstName && {
+          parentRelations: {
+            create: {
+              firstName: data.parentFirstName,
+              lastName: data.parentLastName ?? '',
+              relationship: data.parentRelationship ?? 'Guardian',
+              phone: data.parentPhone ?? '',
+              email: data.parentEmail,
+              isPrimary: true,
+            },
+          },
+        }),
+      },
+      include: {
+        gradeLevel: true,
+        academicYear: true,
+        parentRelations: true,
+        documents: true,
+      },
+    });
+    return application;
+  }
+
+  async getAdmissions(params: {
+    skip?: number;
+    take?: number;
+    status?: string;
+    academicYearId?: string;
+    gradeLevelId?: string;
+    search?: string;
+  }) {
+    const where: any = {};
+    if (params.status) where.status = params.status;
+    if (params.academicYearId) where.academicYearId = params.academicYearId;
+    if (params.gradeLevelId) where.gradeLevelId = params.gradeLevelId;
+    if (params.search) {
+      where.OR = [
+        { firstName: { contains: params.search, mode: 'insensitive' } },
+        { lastName: { contains: params.search, mode: 'insensitive' } },
+        { applicationNo: { contains: params.search, mode: 'insensitive' } },
+      ];
+    }
+    const [data, total] = await Promise.all([
+      this.prisma.admissionApplication.findMany({
+        skip: params.skip,
+        take: params.take ?? 50,
+        where,
+        include: {
+          gradeLevel: true,
+          academicYear: true,
+          parentRelations: true,
+          documents: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.admissionApplication.count({ where }),
+    ]);
+    return { data, total };
+  }
+
+  async getAdmissionById(id: string) {
+    const app = await this.prisma.admissionApplication.findUnique({
+      where: { id },
+      include: {
+        gradeLevel: true,
+        academicYear: true,
+        parentRelations: true,
+        documents: true,
+        emergencyContacts: true,
+        reviewedBy: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+    if (!app) throw new NotFoundException('Admission application not found');
+    return app;
+  }
+
+  async updateAdmission(id: string, data: Partial<{
+    firstName: string;
+    lastName: string;
+    dateOfBirth: string;
+    gender: Gender;
+    previousSchool: string;
+    previousGrade: string;
+    address: string;
+    phone: string;
+    email: string;
+    status: AdmissionStatus;
+  }>) {
+    const { dateOfBirth, ...rest } = data;
+    return this.prisma.admissionApplication.update({
+      where: { id },
+      data: {
+        ...rest,
+        ...(dateOfBirth && { dateOfBirth: new Date(dateOfBirth) }),
+      },
+      include: { gradeLevel: true, academicYear: true, parentRelations: true },
+    });
+  }
+
+  async submitAdmission(id: string) {
+    const app = await this.prisma.admissionApplication.findUnique({ where: { id } });
+    if (!app) throw new NotFoundException('Application not found');
+    if (app.status !== AdmissionStatus.DRAFT && app.status !== AdmissionStatus.CORRECTION_REQUESTED) {
+      throw new BadRequestException('Only DRAFT or CORRECTION_REQUIRED applications can be submitted');
+    }
+    return this.prisma.admissionApplication.update({
+      where: { id },
+      data: { status: AdmissionStatus.SUBMITTED, submittedAt: new Date() },
+      include: { gradeLevel: true, academicYear: true, parentRelations: true },
+    });
+  }
+
+  async reviewAdmission(id: string, reviewerId: string, action: AdmissionStatus, notes?: string, rejectionReason?: string) {
+    const app = await this.prisma.admissionApplication.findUnique({ where: { id } });
+    if (!app) throw new NotFoundException('Application not found');
+    if (app.status !== AdmissionStatus.SUBMITTED && app.status !== AdmissionStatus.WAITLISTED) {
+      throw new BadRequestException('Only SUBMITTED or WAITLISTED applications can be reviewed');
+    }
+    const updated = await this.prisma.admissionApplication.update({
+      where: { id },
+      data: {
+        status: action,
+        reviewedAt: new Date(),
+        reviewedById: reviewerId,
+        reviewNotes: notes,
+        rejectionReason: rejectionReason,
+      },
+      include: { gradeLevel: true, academicYear: true, parentRelations: true },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        userId: reviewerId,
+        action: 'UPDATE',
+        entity: 'AdmissionApplication',
+        entityId: id,
+        newData: { status: action, notes, rejectionReason } as any,
+      },
+    });
+    return updated;
+  }
+
+  async deleteAdmission(id: string) {
+    const app = await this.prisma.admissionApplication.findUnique({ where: { id } });
+    if (!app) throw new NotFoundException('Application not found');
+    if (app.status !== AdmissionStatus.DRAFT && app.status !== AdmissionStatus.REJECTED) {
+      throw new BadRequestException('Only DRAFT or REJECTED applications can be deleted');
+    }
+    return this.prisma.admissionApplication.delete({ where: { id } });
+  }
+
+  // ============================================
+  // ENROLLMENT HISTORY
+  // ============================================
+  async getEnrollmentHistory(params: { studentId?: string; academicYearId?: string; skip?: number; take?: number }) {
+    const where: any = {};
+    if (params.studentId) where.studentId = params.studentId;
+    if (params.academicYearId) where.academicYearId = params.academicYearId;
+    const [data, total] = await Promise.all([
+      this.prisma.enrollmentHistory.findMany({
+        skip: params.skip,
+        take: params.take ?? 50,
+        where,
+        include: {
+          student: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
+          academicYear: true,
+          gradeLevel: true,
+          class: true,
+        },
+        orderBy: { enrolledAt: 'desc' },
+      }),
+      this.prisma.enrollmentHistory.count({ where }),
+    ]);
+    return { data, total };
+  }
+
+  async createEnrollmentHistory(data: {
+    studentId: string;
+    academicYearId: string;
+    gradeLevelId: string;
+    classId?: string;
+    streamId?: string;
+  }) {
+    const existing = await this.prisma.enrollmentHistory.findUnique({
+      where: { studentId_academicYearId: { studentId: data.studentId, academicYearId: data.academicYearId } },
+    });
+    if (existing) throw new ConflictException('Student already has an active enrollment for this academic year');
+    return this.prisma.enrollmentHistory.create({
+      data: {
+        studentId: data.studentId,
+        academicYearId: data.academicYearId,
+        gradeLevelId: data.gradeLevelId,
+        classId: data.classId,
+        streamId: data.streamId,
+        status: 'ACTIVE',
+        enrolledAt: new Date(),
+        isActive: true,
+      },
+      include: { student: { include: { user: true } }, academicYear: true, gradeLevel: true, class: true },
+    });
+  }
+
+  // ============================================
+  // TRANSFER REQUESTS
+  // ============================================
+  async getTransferRequests(params: { status?: string; academicYearId?: string; skip?: number; take?: number }) {
+    const where: any = {};
+    if (params.status) where.status = params.status;
+    if (params.academicYearId) where.academicYearId = params.academicYearId;
+    const [data, total] = await Promise.all([
+      this.prisma.transferRequest.findMany({
+        skip: params.skip,
+        take: params.take ?? 50,
+        where,
+        include: {
+          student: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
+          fromClass: { include: { gradeLevel: true } },
+          toClass: { include: { gradeLevel: true } },
+          academicYear: true,
+          requestedBy: { select: { id: true, firstName: true, lastName: true } },
+          approvedBy: { select: { id: true, firstName: true, lastName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.transferRequest.count({ where }),
+    ]);
+    return { data, total };
+  }
+
+  async createTransferRequest(data: {
+    studentId: string;
+    fromClassId: string;
+    toClassId: string;
+    academicYearId: string;
+    reason: string;
+    requestedById: string;
+  }) {
+    return this.prisma.transferRequest.create({
+      data: {
+        studentId: data.studentId,
+        fromClassId: data.fromClassId,
+        toClassId: data.toClassId,
+        academicYearId: data.academicYearId,
+        reason: data.reason,
+        requestedById: data.requestedById,
+        status: 'REQUESTED',
+      },
+      include: {
+        student: { include: { user: true } },
+        fromClass: { include: { gradeLevel: true } },
+        toClass: { include: { gradeLevel: true } },
+      },
+    });
+  }
+
+  async approveTransferRequest(id: string, approverId: string) {
+    const req = await this.prisma.transferRequest.findUnique({ where: { id }, include: { student: true } });
+    if (!req) throw new NotFoundException('Transfer request not found');
+    if (req.status !== 'REQUESTED') throw new BadRequestException('Only REQUESTED transfers can be approved');
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.transferRequest.update({
+        where: { id },
+        data: { status: 'APPROVED', approvedById: approverId, approvedAt: new Date(), completedAt: new Date() },
+      }),
+      this.prisma.student.update({
+        where: { id: req.studentId },
+        data: { classId: req.toClassId },
+      }),
+    ]);
+    await this.prisma.auditLog.create({
+      data: { userId: approverId, action: 'UPDATE', entity: 'TransferRequest', entityId: id, newData: { status: 'APPROVED' } as any },
+    });
+    return updated;
+  }
+
+  async rejectTransferRequest(id: string, approverId: string, reason: string) {
+    const req = await this.prisma.transferRequest.findUnique({ where: { id } });
+    if (!req) throw new NotFoundException('Transfer request not found');
+    if (req.status !== 'REQUESTED') throw new BadRequestException('Only REQUESTED transfers can be rejected');
+    return this.prisma.transferRequest.update({
+      where: { id },
+      data: { status: 'REJECTED', approvedById: approverId, approvedAt: new Date(), rejectionReason: reason },
+    });
+  }
+
+  // ============================================
+  // WITHDRAWAL REQUESTS
+  // ============================================
+  async getWithdrawalRequests(params: { status?: string; academicYearId?: string; skip?: number; take?: number }) {
+    const where: any = {};
+    if (params.status) where.status = params.status;
+    if (params.academicYearId) where.academicYearId = params.academicYearId;
+    const [data, total] = await Promise.all([
+      this.prisma.withdrawalRequest.findMany({
+        skip: params.skip,
+        take: params.take ?? 50,
+        where,
+        include: {
+          student: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
+          academicYear: true,
+          requestedBy: { select: { id: true, firstName: true, lastName: true } },
+          approvedBy: { select: { id: true, firstName: true, lastName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.withdrawalRequest.count({ where }),
+    ]);
+    return { data, total };
+  }
+
+  async createWithdrawalRequest(data: {
+    studentId: string;
+    academicYearId: string;
+    reason: string;
+    effectiveDate: string;
+    requestedById: string;
+    refundRequired?: boolean;
+    refundAmount?: number;
+  }) {
+    return this.prisma.withdrawalRequest.create({
+      data: {
+        studentId: data.studentId,
+        academicYearId: data.academicYearId,
+        reason: data.reason,
+        effectiveDate: new Date(data.effectiveDate),
+        requestedById: data.requestedById,
+        refundRequired: data.refundRequired ?? false,
+        refundAmount: data.refundAmount,
+        status: 'REQUESTED',
+      },
+      include: { student: { include: { user: true } }, academicYear: true },
+    });
+  }
+
+  async approveWithdrawalRequest(id: string, approverId: string) {
+    const req = await this.prisma.withdrawalRequest.findUnique({ where: { id }, include: { student: true } });
+    if (!req) throw new NotFoundException('Withdrawal request not found');
+    if (req.status !== 'REQUESTED') throw new BadRequestException('Only REQUESTED withdrawals can be approved');
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.withdrawalRequest.update({
+        where: { id },
+        data: { status: 'APPROVED', approvedById: approverId, approvedAt: new Date(), completedAt: new Date() },
+      }),
+      this.prisma.student.update({
+        where: { id: req.studentId },
+        data: { status: 'WITHDRAWN' as any },
+      }),
+    ]);
+    await this.prisma.auditLog.create({
+      data: { userId: approverId, action: 'UPDATE', entity: 'WithdrawalRequest', entityId: id, newData: { status: 'APPROVED' } as any },
+    });
+    return updated;
+  }
+
+  async rejectWithdrawalRequest(id: string, approverId: string, reason: string) {
+    const req = await this.prisma.withdrawalRequest.findUnique({ where: { id } });
+    if (!req) throw new NotFoundException('Withdrawal request not found');
+    return this.prisma.withdrawalRequest.update({
+      where: { id },
+      data: { status: 'REJECTED', approvedById: approverId, approvedAt: new Date(), rejectionReason: reason },
+    });
   }
 }

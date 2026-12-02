@@ -3,6 +3,7 @@ import {
   AcademicYearStatus,
   SemesterName,
   SemesterStatus,
+  StreamType,
 } from '@prisma/client';
 import { AcademicService } from './academic.service';
 
@@ -21,6 +22,10 @@ describe('AcademicService', () => {
       findUnique: jest.fn(),
       update: jest.fn(),
     },
+    gradeLevel: { findUnique: jest.fn() },
+    stream: { findFirst: jest.fn(), findUnique: jest.fn(), create: jest.fn() },
+    subject: { findUnique: jest.fn() },
+    subjectCombination: { findUnique: jest.fn(), create: jest.fn() },
     gradingPolicyVersion: { findFirst: jest.fn(), create: jest.fn() },
     promotionPolicyVersion: { findFirst: jest.fn(), create: jest.fn() },
     $transaction: jest.fn(),
@@ -157,5 +162,68 @@ describe('AcademicService', () => {
     await expect(
       service.updateSemester('semester-1', { endDate: dates.end }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('enforces subject and stream grade-level scope (T-0228)', async () => {
+    prisma.subjectCombination.findUnique.mockResolvedValue(null);
+    prisma.stream.findUnique.mockResolvedValue({
+      id: 'stream-11-nat',
+      gradeLevelId: 'grade-11',
+      schoolId: 'school-1',
+    });
+    prisma.subject.findUnique.mockResolvedValue({
+      id: 'subj-9-math',
+      gradeLevelId: 'grade-9',
+    });
+
+    await expect(
+      service.addSubjectToStream({
+        streamId: 'stream-11-nat',
+        subjectId: 'subj-9-math',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    prisma.subject.findUnique.mockResolvedValue({
+      id: 'subj-11-phys',
+      gradeLevelId: 'grade-11',
+    });
+    prisma.subjectCombination.create.mockResolvedValue({
+      id: 'comb-1',
+      streamId: 'stream-11-nat',
+      subjectId: 'subj-11-phys',
+      isRequired: true,
+      order: 1,
+    });
+
+    const created = await service.addSubjectToStream({
+      streamId: 'stream-11-nat',
+      subjectId: 'subj-11-phys',
+      isRequired: true,
+      order: 1,
+    });
+    expect(created).toEqual(
+      expect.objectContaining({
+        streamId: 'stream-11-nat',
+        subjectId: 'subj-11-phys',
+      }),
+    );
+  });
+
+  it('rejects creating a stream under a grade level from another school (T-0228)', async () => {
+    prisma.stream.findFirst.mockResolvedValue(null);
+    prisma.gradeLevel.findUnique.mockResolvedValue({
+      id: 'grade-11',
+      schoolId: 'school-other',
+    });
+
+    await expect(
+      service.createStream({
+        name: 'Natural Science',
+        code: 'NAT-11',
+        type: StreamType.SCIENCE,
+        gradeLevelId: 'grade-11',
+        schoolId: 'school-1',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

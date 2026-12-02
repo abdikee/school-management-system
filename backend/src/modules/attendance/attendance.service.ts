@@ -6,7 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { Prisma, AttendanceStatus, AttendanceSessionStatus, UserRole } from '@prisma/client';
+import { Prisma, AttendanceStatus, AttendanceSessionStatus, UserRole, CorrectionStatus, LeaveType } from '@prisma/client';
 
 interface CreateAttendanceSessionInput {
   classId: string;
@@ -49,6 +49,48 @@ interface BulkRecordAttendanceInput {
 @Injectable()
 export class AttendanceService {
   constructor(private prisma: PrismaService) {}
+
+  // ============================================
+  // HELPER METHODS FOR SCOPE ENFORCEMENT
+  // ============================================
+
+  /**
+   * Check if a teacher has access to a class (as homeroom teacher or class subject teacher)
+   */
+  async validateTeacherClassAccess(teacherId: string, classId: string, subjectId?: string): Promise<boolean> {
+    // Check if teacher is homeroom teacher for this class
+    const homeroomClass = await this.prisma.class.findFirst({
+      where: { id: classId, homeroomTeacherId: teacherId },
+    });
+    if (homeroomClass) return true;
+
+    // Check if teacher is assigned to this class-subject
+    if (subjectId) {
+      const classSubject = await this.prisma.classSubject.findUnique({
+        where: { classId_subjectId: { classId, subjectId } },
+      });
+      if (classSubject?.teacherId === teacherId) return true;
+    } else {
+      // Check if teacher teaches any subject in this class
+      const classSubjects = await this.prisma.classSubject.findMany({
+        where: { classId, teacherId },
+      });
+      if (classSubjects.length > 0) return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Get teacher ID from user ID
+   */
+  async getTeacherIdFromUserId(userId: string): Promise<string | null> {
+    const teacher = await this.prisma.teacher.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    return teacher?.id ?? null;
+  }
 
   // ============================================
   // ATTENDANCE SESSION OPERATIONS
@@ -257,7 +299,7 @@ export class AttendanceService {
   // ATTENDANCE RECORDING OPERATIONS
   // ============================================
 
-  async recordAttendance(data: RecordAttendanceInput) {
+  async recordAttendance(data: RecordAttendanceInput, actorRole?: UserRole, actorTeacherId?: string) {
     // Validate student exists and is in the class
     const student = await this.prisma.student.findUnique({
       where: { id: data.studentId },
@@ -274,6 +316,14 @@ export class AttendanceService {
     const classData = await this.prisma.class.findUnique({ where: { id: data.classId } });
     if (!classData) {
       throw new NotFoundException('Class not found');
+    }
+
+    // Enforce teacher scope for teachers
+    if (actorRole === UserRole.TEACHER && actorTeacherId) {
+      const hasAccess = await this.validateTeacherClassAccess(actorTeacherId, data.classId, data.subjectId);
+      if (!hasAccess) {
+        throw new ForbiddenException('You can only record attendance for your assigned classes and subjects');
+      }
     }
 
     // Validate subject if provided
@@ -307,6 +357,10 @@ export class AttendanceService {
       }
       if (session.status === AttendanceSessionStatus.CANCELLED) {
         throw new BadRequestException('Cannot record attendance for a cancelled session');
+      }
+      // Check if session is locked
+      if (session.isLocked) {
+        throw new BadRequestException('Cannot record attendance for a locked session. Request reopen if needed.');
       }
     }
 
@@ -345,7 +399,7 @@ export class AttendanceService {
     });
   }
 
-  async bulkRecordAttendance(data: BulkRecordAttendanceInput) {
+  async bulkRecordAttendance(data: BulkRecordAttendanceInput, actorRole?: UserRole, actorTeacherId?: string) {
     const { classId, subjectId, sessionId, date, records, recordedById } = data;
 
     // Validate class
@@ -355,6 +409,14 @@ export class AttendanceService {
     });
     if (!classData) {
       throw new NotFoundException('Class not found');
+    }
+
+    // Enforce teacher scope for teachers
+    if (actorRole === UserRole.TEACHER && actorTeacherId) {
+      const hasAccess = await this.validateTeacherClassAccess(actorTeacherId, classId, subjectId);
+      if (!hasAccess) {
+        throw new ForbiddenException('You can only record attendance for your assigned classes and subjects');
+      }
     }
 
     // Validate subject if provided
@@ -381,6 +443,10 @@ export class AttendanceService {
       }
       if (session.status === AttendanceSessionStatus.CANCELLED) {
         throw new BadRequestException('Cannot record attendance for a cancelled session');
+      }
+      // Check if session is locked
+      if (session.isLocked) {
+        throw new BadRequestException('Cannot record attendance for a locked session. Request reopen if needed.');
       }
     }
 
@@ -475,8 +541,10 @@ export class AttendanceService {
     dateFrom?: Date;
     dateTo?: Date;
     status?: AttendanceStatus;
+    actorRole?: UserRole;
+    actorTeacherId?: string;
   }) {
-    const { skip, take, studentId, classId, subjectId, sessionId, date, dateFrom, dateTo, status } = params;
+    const { skip, take, studentId, classId, subjectId, sessionId, date, dateFrom, dateTo, status, actorRole, actorTeacherId } = params;
 
     const where: Prisma.AttendanceWhereInput = {};
     if (studentId) where.studentId = studentId;
@@ -490,6 +558,14 @@ export class AttendanceService {
       where.date = {};
       if (dateFrom) where.date.gte = dateFrom;
       if (dateTo) where.date.lte = dateTo;
+    }
+
+    // Enforce teacher scope for teachers
+    if (actorRole === UserRole.TEACHER && actorTeacherId && classId) {
+      const hasAccess = await this.validateTeacherClassAccess(actorTeacherId, classId, subjectId);
+      if (!hasAccess) {
+        throw new ForbiddenException('You can only view attendance for your assigned classes and subjects');
+      }
     }
 
     const [data, total] = await Promise.all([
@@ -832,7 +908,15 @@ export class AttendanceService {
     return { threshold, alerts, count: alerts.length };
   }
 
-  async getTodaysAttendance(classId: string, subjectId?: string) {
+  async getTodaysAttendance(classId: string, subjectId?: string, actorRole?: UserRole, actorTeacherId?: string) {
+    // Enforce teacher scope for teachers
+    if (actorRole === UserRole.TEACHER && actorTeacherId) {
+      const hasAccess = await this.validateTeacherClassAccess(actorTeacherId, classId, subjectId);
+      if (!hasAccess) {
+        throw new ForbiddenException('You can only view attendance for your assigned classes and subjects');
+      }
+    }
+
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -908,6 +992,575 @@ export class AttendanceService {
         subject: true,
         _count: { select: { attendances: true } },
       },
+    });
+  }
+
+  // ============================================
+  // ATTENDANCE CORRECTION OPERATIONS
+  // ============================================
+
+  async requestCorrection(data: {
+    attendanceId: string;
+    requestedStatus: AttendanceStatus;
+    reason: string;
+    requestedById: string;
+  }) {
+    // Get the attendance record
+    const attendance = await this.prisma.attendance.findUnique({
+      where: { id: data.attendanceId },
+      include: { session: true, student: true, class: true },
+    });
+    if (!attendance) {
+      throw new NotFoundException('Attendance record not found');
+    }
+
+    // Check if attendance is already being corrected
+    const existingCorrection = await this.prisma.attendanceCorrection.findFirst({
+      where: { attendanceId: data.attendanceId, status: CorrectionStatus.PENDING },
+    });
+    if (existingCorrection) {
+      throw new ConflictException('A correction request is already pending for this record');
+    }
+
+    // If session is closed and locked, don't allow correction without reopen
+    if (attendance.sessionId) {
+      const session = await this.prisma.attendanceSession.findUnique({ where: { id: attendance.sessionId } });
+      if (session?.isLocked && session.status === AttendanceSessionStatus.CLOSED) {
+        throw new BadRequestException('Cannot request correction for a locked session. Request session reopen first.');
+      }
+    }
+
+    // Get the class with gradeLevel to get schoolId
+    const classWithGrade = await this.prisma.class.findUnique({
+      where: { id: attendance.classId },
+      include: { gradeLevel: true },
+    });
+    if (!classWithGrade) {
+      throw new NotFoundException('Class not found');
+    }
+
+    // Create correction request
+    const correction = await this.prisma.attendanceCorrection.create({
+      data: {
+        attendanceId: data.attendanceId,
+        sessionId: attendance.sessionId,
+        studentId: attendance.studentId,
+        classId: attendance.classId,
+        schoolId: classWithGrade.gradeLevel.schoolId,
+        previousStatus: attendance.status,
+        requestedStatus: data.requestedStatus,
+        reason: data.reason,
+        requestedById: data.requestedById,
+        status: CorrectionStatus.PENDING,
+      },
+      include: {
+        attendance: true,
+        session: true,
+        student: { include: { user: true } },
+        class: true,
+        requestedBy: true,
+        reviewedBy: true,
+      },
+    });
+
+    return correction;
+  }
+
+  async getCorrections(params: {
+    skip?: number;
+    take?: number;
+    status?: CorrectionStatus;
+    classId?: string;
+    studentId?: string;
+    dateFrom?: Date;
+    dateTo?: Date;
+  } = {}) {
+    const { skip, take, status, classId, studentId, dateFrom, dateTo } = params;
+
+    const where: Prisma.AttendanceCorrectionWhereInput = {};
+    if (status) where.status = status;
+    if (classId) where.classId = classId;
+    if (studentId) where.studentId = studentId;
+    if (dateFrom || dateTo) {
+      where.createdAt = {};
+      if (dateFrom) where.createdAt.gte = dateFrom;
+      if (dateTo) where.createdAt.lte = dateTo;
+    }
+
+    const [data, total] = await Promise.all([
+      this.prisma.attendanceCorrection.findMany({
+        skip,
+        take,
+        where,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          attendance: { include: { student: { include: { user: true } }, session: true } },
+          student: { include: { user: true } },
+          class: { include: { gradeLevel: true } },
+          requestedBy: true,
+          reviewedBy: true,
+        },
+      }),
+      this.prisma.attendanceCorrection.count({ where }),
+    ]);
+
+    return { data, total };
+  }
+
+  async reviewCorrection(id: string, data: {
+    status: CorrectionStatus;
+    reviewedById: string;
+    reviewNotes?: string;
+  }) {
+    const correction = await this.prisma.attendanceCorrection.findUnique({
+      where: { id },
+      include: { attendance: true },
+    });
+    if (!correction) {
+      throw new NotFoundException('Correction request not found');
+    }
+    if (correction.status !== CorrectionStatus.PENDING) {
+      throw new BadRequestException('Correction has already been reviewed');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      // Update correction
+      const updatedCorrection = await tx.attendanceCorrection.update({
+        where: { id },
+        data: {
+          status: data.status,
+          reviewedById: data.reviewedById,
+          reviewedAt: new Date(),
+          reviewNotes: data.reviewNotes,
+        },
+        include: {
+          attendance: { include: { student: { include: { user: true } } } },
+          student: { include: { user: true } },
+          class: true,
+          requestedBy: true,
+          reviewedBy: true,
+        },
+      });
+
+      // If approved, update the attendance record
+      if (data.status === CorrectionStatus.APPROVED) {
+        await tx.attendance.update({
+          where: { id: correction.attendanceId },
+          data: { status: correction.requestedStatus },
+        });
+      }
+
+      return updatedCorrection;
+    });
+  }
+
+  // ============================================
+  // SESSION LOCK/REOPEN WORKFLOW
+  // ============================================
+
+  async lockSession(id: string, lockedById: string) {
+    const session = await this.prisma.attendanceSession.findUnique({ where: { id } });
+    if (!session) {
+      throw new NotFoundException('Attendance session not found');
+    }
+    if (session.status !== AttendanceSessionStatus.CLOSED) {
+      throw new BadRequestException('Only closed sessions can be locked');
+    }
+    if (session.isLocked) {
+      throw new BadRequestException('Session is already locked');
+    }
+
+    return this.prisma.attendanceSession.update({
+      where: { id },
+      data: {
+        isLocked: true,
+        lockedAt: new Date(),
+        lockedById,
+      },
+      include: {
+        class: true,
+        subject: true,
+        teacher: { include: { user: true } },
+      },
+    });
+  }
+
+  async reopenSession(id: string, data: {
+    reason: string;
+    reopenedById: string;
+  }) {
+    const session = await this.prisma.attendanceSession.findUnique({ where: { id } });
+    if (!session) {
+      throw new NotFoundException('Attendance session not found');
+    }
+    if (session.status !== AttendanceSessionStatus.CLOSED) {
+      throw new BadRequestException('Only closed sessions can be reopened');
+    }
+    if (!session.isLocked) {
+      throw new BadRequestException('Session is not locked');
+    }
+
+    return this.prisma.attendanceSession.update({
+      where: { id },
+      data: {
+        isLocked: false,
+        reopenedAt: new Date(),
+        reopenedById: data.reopenedById,
+        reopenReason: data.reason,
+      },
+      include: {
+        class: true,
+        subject: true,
+        teacher: { include: { user: true } },
+      },
+    });
+  }
+
+  // ============================================
+  // STAFF ATTENDANCE OPERATIONS
+  // ============================================
+
+  async recordStaffAttendance(data: {
+    employeeId: string;
+    date: Date;
+    status: AttendanceStatus;
+    checkIn?: Date;
+    checkOut?: Date;
+    notes?: string;
+    recordedById?: string;
+    overrideLeave?: boolean;
+  }) {
+    // Check for existing record
+    const existing = await this.prisma.staffAttendance.findUnique({
+      where: { employeeId_date: { employeeId: data.employeeId, date: data.date } },
+    });
+
+    if (existing) {
+      // Update existing record
+      return this.prisma.staffAttendance.update({
+        where: { id: existing.id },
+        data: {
+          status: data.status,
+          checkIn: data.checkIn,
+          checkOut: data.checkOut,
+          notes: data.notes,
+          recordedById: data.recordedById,
+        },
+        include: {
+          employee: { include: { user: true } },
+          recordedBy: true,
+        },
+      });
+    }
+
+    // Validate employee exists
+    const employee = await this.prisma.employee.findUnique({
+      where: { id: data.employeeId },
+      include: { user: true },
+    });
+    if (!employee) {
+      throw new NotFoundException('Employee not found');
+    }
+
+    // Check for approved leave on this date if not overriding
+    if (!data.overrideLeave) {
+      const leave = await this.prisma.leaveRequest.findFirst({
+        where: {
+          employeeId: data.employeeId,
+          startDate: { lte: data.date },
+          endDate: { gte: data.date },
+          status: 'APPROVED',
+        },
+      });
+      if (leave) {
+        throw new ConflictException('Employee has approved leave on this date. Use overrideLeave to record attendance anyway.');
+      }
+    }
+
+    // Get schoolId from employee's user (assuming employee has schoolId or we get it from user)
+    const employeeWithSchool = await this.prisma.employee.findUnique({
+      where: { id: data.employeeId },
+      include: { user: true },
+    });
+
+    return this.prisma.staffAttendance.create({
+      data: {
+        employeeId: data.employeeId,
+        date: data.date,
+        status: data.status,
+        checkIn: data.checkIn,
+        checkOut: data.checkOut,
+        notes: data.notes,
+        recordedById: data.recordedById,
+        schoolId: employeeWithSchool?.user?.schoolId ?? '',
+      },
+      include: {
+        employee: { include: { user: true } },
+        recordedBy: true,
+      },
+    });
+  }
+
+  async getStaffAttendances(params: {
+    skip?: number;
+    take?: number;
+    employeeId?: string;
+    date?: Date;
+    dateFrom?: Date;
+    dateTo?: Date;
+    status?: AttendanceStatus;
+  } = {}) {
+    const { skip, take, employeeId, date, dateFrom, dateTo, status } = params;
+
+    const where: Prisma.StaffAttendanceWhereInput = {};
+    if (employeeId) where.employeeId = employeeId;
+    if (status) where.status = status;
+    if (date) {
+      where.date = date;
+    } else if (dateFrom || dateTo) {
+      where.date = {};
+      if (dateFrom) where.date.gte = dateFrom;
+      if (dateTo) where.date.lte = dateTo;
+    }
+
+    const [data, total] = await Promise.all([
+      this.prisma.staffAttendance.findMany({
+        skip,
+        take,
+        where,
+        orderBy: { date: 'desc' },
+        include: {
+          employee: { include: { user: true, department: true } },
+          recordedBy: true,
+        },
+      }),
+      this.prisma.staffAttendance.count({ where }),
+    ]);
+
+    return { data, total };
+  }
+
+  async getStaffAttendanceById(id: string) {
+    const record = await this.prisma.staffAttendance.findUnique({
+      where: { id },
+      include: {
+        employee: { include: { user: true, department: true } },
+        recordedBy: true,
+      },
+    });
+    if (!record) {
+      throw new NotFoundException('Staff attendance record not found');
+    }
+    return record;
+  }
+
+  async updateStaffAttendance(id: string, data: {
+    status?: AttendanceStatus;
+    checkIn?: Date;
+    checkOut?: Date;
+    notes?: string;
+  }) {
+    const existing = await this.prisma.staffAttendance.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Staff attendance record not found');
+    }
+
+    return this.prisma.staffAttendance.update({
+      where: { id },
+      data,
+      include: {
+        employee: { include: { user: true } },
+        recordedBy: true,
+      },
+    });
+  }
+
+  async deleteStaffAttendance(id: string) {
+    const existing = await this.prisma.staffAttendance.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Staff attendance record not found');
+    }
+    return this.prisma.staffAttendance.delete({ where: { id } });
+  }
+
+  // ============================================
+  // LEAVE REQUEST OPERATIONS
+  // ============================================
+
+  async createLeaveRequest(data: {
+    employeeId: string;
+    type: LeaveType;
+    startDate: Date;
+    endDate: Date;
+    reason: string;
+  }) {
+    // Validate employee exists
+    const employee = await this.prisma.employee.findUnique({ where: { id: data.employeeId } });
+    if (!employee) {
+      throw new NotFoundException('Employee not found');
+    }
+
+    // Check for overlapping leave requests
+    const overlapping = await this.prisma.leaveRequest.findFirst({
+      where: {
+        employeeId: data.employeeId,
+        status: { in: ['PENDING', 'APPROVED'] },
+        OR: [
+          { startDate: { lte: data.endDate }, endDate: { gte: data.startDate } },
+        ],
+      },
+    });
+    if (overlapping) {
+      throw new ConflictException('Overlapping leave request exists');
+    }
+
+    // Calculate total days
+    const diffTime = data.endDate.getTime() - data.startDate.getTime();
+    const totalDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
+    // Get schoolId from employee's user
+    const employeeWithSchool = await this.prisma.employee.findUnique({
+      where: { id: data.employeeId },
+      include: { user: true },
+    });
+
+    return this.prisma.leaveRequest.create({
+      data: {
+        employeeId: data.employeeId,
+        type: data.type,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        totalDays,
+        reason: data.reason,
+        status: 'PENDING',
+        schoolId: employeeWithSchool?.user?.schoolId ?? '',
+      },
+      include: {
+        employee: { include: { user: true } },
+      },
+    });
+  }
+
+  async getLeaveRequests(params: {
+    skip?: number;
+    take?: number;
+    employeeId?: string;
+    status?: string;
+    type?: LeaveType;
+    dateFrom?: Date;
+    dateTo?: Date;
+  } = {}) {
+    const { skip, take, employeeId, status, type, dateFrom, dateTo } = params;
+
+    const where: Prisma.LeaveRequestWhereInput = {};
+    if (employeeId) where.employeeId = employeeId;
+    if (status) where.status = status as any;
+    if (type) where.type = type;
+    if (dateFrom || dateTo) {
+      where.startDate = {};
+      if (dateFrom) where.startDate.gte = dateFrom;
+      if (dateTo) where.startDate.lte = dateTo;
+    }
+
+    const [data, total] = await Promise.all([
+      this.prisma.leaveRequest.findMany({
+        skip,
+        take,
+        where,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          employee: { include: { user: true, department: true } },
+          approvedBy: true,
+        },
+      }),
+      this.prisma.leaveRequest.count({ where }),
+    ]);
+
+    return { data, total };
+  }
+
+  async reviewLeaveRequest(id: string, data: {
+    status: 'APPROVED' | 'REJECTED';
+    reviewedById: string;
+    rejectionReason?: string;
+  }) {
+    const leave = await this.prisma.leaveRequest.findUnique({ where: { id } });
+    if (!leave) {
+      throw new NotFoundException('Leave request not found');
+    }
+    if (leave.status !== 'PENDING') {
+      throw new BadRequestException('Leave request has already been reviewed');
+    }
+
+    return this.prisma.leaveRequest.update({
+      where: { id },
+      data: {
+        status: data.status,
+        approvedById: data.reviewedById,
+        approvedAt: new Date(),
+        rejectionReason: data.rejectionReason,
+      },
+      include: {
+        employee: { include: { user: true } },
+        approvedBy: true,
+      },
+    });
+  }
+
+  async getLeaveRequestById(id: string) {
+    const leave = await this.prisma.leaveRequest.findUnique({
+      where: { id },
+      include: {
+        employee: { include: { user: true, department: true } },
+        approvedBy: true,
+      },
+    });
+    if (!leave) {
+      throw new NotFoundException('Leave request not found');
+    }
+    return leave;
+  }
+
+  // ============================================
+  // ATTENDANCE SETTINGS
+  // ============================================
+
+  async getAttendanceSettings(schoolId: string) {
+    let settings = await this.prisma.attendanceSetting.findUnique({
+      where: { schoolId },
+    });
+
+    if (!settings) {
+      // Create default settings
+      settings = await this.prisma.attendanceSetting.create({
+        data: {
+          schoolId,
+          subjectAttendanceEnabled: false,
+          notifyParentOnAbsence: true,
+          notifyParentOnLate: false,
+          lowAttendanceThreshold: 75,
+          autoLockOnClose: true,
+        },
+      });
+    }
+
+    return settings;
+  }
+
+  async updateAttendanceSettings(schoolId: string, data: {
+    subjectAttendanceEnabled?: boolean;
+    notifyParentOnAbsence?: boolean;
+    notifyParentOnLate?: boolean;
+    lowAttendanceThreshold?: number;
+    autoLockOnClose?: boolean;
+  }) {
+    return this.prisma.attendanceSetting.upsert({
+      where: { schoolId },
+      create: {
+        schoolId,
+        ...data,
+      },
+      update: data,
     });
   }
 }

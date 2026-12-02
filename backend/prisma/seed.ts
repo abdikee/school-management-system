@@ -38,12 +38,38 @@ async function main() {
   const cashierPermissionKeys = new Set([
     'finance.payment.record',
   ]);
+  const academicAdminPermissionKeys = new Set([
+    'academic.manage',
+    'attendance.manage',
+    'marks.manage',
+    'results.approve',
+  ]);
+  const financeAdminPermissionKeys = new Set([
+    'finance.manage',
+    'finance.payment.record',
+  ]);
+  const registrarPermissionKeys = new Set([
+    'academic.manage',
+    'user.manage',
+  ]);
   const rolePermissionKeys: Record<UserRole, Set<string>> = {
     SUPER_ADMIN: adminPermissionKeys,
+    ADMIN: adminPermissionKeys,
+    PRINCIPAL: academicAdminPermissionKeys,
+    VICE_PRINCIPAL: academicAdminPermissionKeys,
+    ACADEMIC_DIRECTOR: academicAdminPermissionKeys,
+    REGISTRAR: registrarPermissionKeys,
+    EXAM_COORDINATOR: new Set(['results.approve', 'marks.manage']),
+    DEPARTMENT_HEAD: new Set(['academic.manage', 'attendance.manage', 'marks.manage']),
     TEACHER: teacherPermissionKeys,
+    HOMEROOM_TEACHER: teacherPermissionKeys,
+    ACCOUNTANT: financeAdminPermissionKeys,
+    CASHIER: cashierPermissionKeys,
+    HR_OFFICER: new Set(['user.manage']),
+    LIBRARIAN: new Set(),
+    GUIDANCE_COUNSELOR: new Set(),
     STUDENT: new Set(),
     PARENT: new Set(),
-    CASHIER: cashierPermissionKeys,
   };
 
   for (const permission of permissionRecords) {

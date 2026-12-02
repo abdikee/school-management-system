@@ -13,6 +13,7 @@ import { FinanceModule } from './modules/finance/finance.module';
 import { CommunicationModule } from './modules/communication/communication.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SearchModule } from './modules/search/search.module';
+import { ExaminationModule } from './modules/examination/examination.module';
 
 import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
@@ -53,6 +54,7 @@ import { HealthController } from './health.controller';
     CommunicationModule,
     ReportsModule,
     SearchModule,
+    ExaminationModule,
     PoliciesModule,
   ],
   providers: [

@@ -19,7 +19,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { AcademicYearStatus, SemesterName, SemesterStatus, UserRole, Term, SubjectCategory, StreamType } from '@prisma/client';
+import { AcademicYearStatus, AssignmentWorkflowStatus, SemesterName, SemesterStatus, UserRole, Term, SubjectCategory, StreamType } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 
 @ApiTags('academic')
@@ -495,47 +495,61 @@ export class AcademicController {
   // ============================================
 
   @Post('teacher-assignments')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create teacher assignment to department' })
-  async createTeacherAssignment(@Body() data: {
-    teacherId: string;
-    departmentId: string;
-    subjectId?: string;
-    academicYearId: string;
-  }) {
-    return this.academicService.createTeacherAssignment(data);
+  async createTeacherAssignment(
+    @Body() data: {
+      teacherId: string;
+      departmentId: string;
+      subjectId?: string;
+      academicYearId: string;
+      notes?: string;
+    },
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.academicService.createTeacherAssignment(data, userId);
   }
 
   @Get('teacher-assignments')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get teacher assignments with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
   @ApiQuery({ name: 'teacherId', required: false, type: String })
   @ApiQuery({ name: 'departmentId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
+  @ApiQuery({ name: 'status', required: false, enum: AssignmentWorkflowStatus })
   async getTeacherAssignments(
+    @CurrentUser() user: { id: string; role: UserRole },
     @Query('skip') skip?: number,
     @Query('take') take?: number,
     @Query('teacherId') teacherId?: string,
     @Query('departmentId') departmentId?: string,
     @Query('academicYearId') academicYearId?: string,
+    @Query('status') status?: AssignmentWorkflowStatus,
   ) {
-    return this.academicService.getTeacherAssignments({
-      skip: skip ? Number(skip) : 0,
-      take: take ? Number(take) : 10,
-      teacherId,
-      departmentId,
-      academicYearId,
-    });
+    return this.academicService.getTeacherAssignments(
+      {
+        skip: skip ? Number(skip) : 0,
+        take: take ? Number(take) : 10,
+        teacherId,
+        departmentId,
+        academicYearId,
+        status,
+      },
+      user,
+    );
   }
 
   @Get('teacher-assignments/:id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get teacher assignment by ID' })
-  async getTeacherAssignmentById(@Param('id') id: string) {
-    return this.academicService.getTeacherAssignmentById(id);
+  async getTeacherAssignmentById(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string; role: UserRole },
+  ) {
+    return this.academicService.getTeacherAssignmentById(id, user);
   }
 
   @Put('teacher-assignments/:id')
@@ -722,6 +736,10 @@ export class AcademicController {
     @Body() data: {
       subjectId: string;
       teacherId?: string;
+      timetableId?: string;
+      periodId?: string;
+      classroomId?: string;
+      semesterId?: string;
       dayOfWeek: number;
       startTime: string;
       endTime: string;
@@ -732,17 +750,27 @@ export class AcademicController {
   }
 
   @Get('classes/:classId/timetable')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT)
   @ApiOperation({ summary: 'Get class timetable' })
-  async getTimetable(@Param('classId') classId: string) {
-    return this.academicService.getTimetable(classId);
+  @ApiQuery({ name: 'timetableId', required: false, type: String })
+  async getTimetable(
+    @Param('classId') classId: string,
+    @CurrentUser() user: { id: string; role: UserRole },
+    @Query('timetableId') timetableId?: string,
+  ) {
+    return this.academicService.getTimetable(classId, user, timetableId);
   }
 
   @Get('teachers/:teacherId/timetable')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get teacher timetable' })
-  async getTeacherTimetable(@Param('teacherId') teacherId: string) {
-    return this.academicService.getTeacherTimetable(teacherId);
+  @ApiQuery({ name: 'timetableId', required: false, type: String })
+  async getTeacherTimetable(
+    @Param('teacherId') teacherId: string,
+    @CurrentUser() user: { id: string; role: UserRole },
+    @Query('timetableId') timetableId?: string,
+  ) {
+    return this.academicService.getTeacherTimetable(teacherId, user, timetableId);
   }
 
   @Put('timetable/:id')
@@ -750,7 +778,19 @@ export class AcademicController {
   @ApiOperation({ summary: 'Update timetable entry' })
   async updateTimetableEntry(
     @Param('id') id: string,
-    @Body() data: Prisma.TimetableEntryUpdateInput,
+    @Body() data: {
+      subjectId?: string;
+      teacherId?: string | null;
+      timetableId?: string | null;
+      periodId?: string | null;
+      classroomId?: string | null;
+      semesterId?: string | null;
+      dayOfWeek?: number;
+      startTime?: string;
+      endTime?: string;
+      room?: string | null;
+      isActive?: boolean;
+    },
   ) {
     return this.academicService.updateTimetableEntry(id, data);
   }

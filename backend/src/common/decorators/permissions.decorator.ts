@@ -10,7 +10,8 @@ export type PermissionKey =
   | 'academic.manage'
   | 'attendance.manage'
   | 'marks.manage'
-  | 'results.approve';
+  | 'results.approve'
+  | 'examinations.manage';
 
 export const Permissions = (...permissions: PermissionKey[]) =>
   SetMetadata(PERMISSIONS_KEY, permissions);
