@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { EmptyState, ConfirmDialog, StatusBadge } from "@/components/feedback/Feedback";
+import { LoadingState, ErrorState, EmptyState, ConfirmDialog, StatusBadge } from "@/components/feedback/Feedback";
 import { DataTable, type Column } from "@/components/tables/DataTable";
 import { Button } from "@/components/ui/button";
+import { attendanceApi } from "@/services/api";
 import { CheckCircle, XCircle } from "lucide-react";
 
 interface LeaveRow {
@@ -41,23 +42,51 @@ export function HRLeave() {
   const queryClient = useQueryClient();
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
 
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["hr-leave"],
+    queryFn: () => attendanceApi.getLeaveRequests({ take: 100 }),
+  });
+
   const approveMutation = useMutation({
-    mutationFn: async (_id: string) => {},
+    mutationFn: (id: string) => attendanceApi.reviewLeaveRequest(id, "APPROVED"),
     onSuccess: () => {
       toast.success("Leave request approved");
       queryClient.invalidateQueries({ queryKey: ["hr-leave"] });
       setConfirmAction(null);
     },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || "Failed to approve leave request");
+    },
   });
 
   const rejectMutation = useMutation({
-    mutationFn: async (_id: string) => {},
+    mutationFn: (id: string) => attendanceApi.reviewLeaveRequest(id, "REJECTED"),
     onSuccess: () => {
       toast.success("Leave request rejected");
       queryClient.invalidateQueries({ queryKey: ["hr-leave"] });
       setConfirmAction(null);
     },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || "Failed to reject leave request");
+    },
   });
+
+  const records = Array.isArray((data as any)?.data) ? (data as any).data : [];
+
+  const rows: LeaveRow[] = records.map((lr: any) => ({
+    id: lr.id,
+    staff: lr.employee
+      ? `${lr.employee.user?.firstName ?? ""} ${lr.employee.user?.lastName ?? ""}`.trim()
+      : "—",
+    type: lr.leaveType || "—",
+    startDate: lr.startDate ? new Date(lr.startDate).toLocaleDateString() : "—",
+    endDate: lr.endDate ? new Date(lr.endDate).toLocaleDateString() : "—",
+    days: lr.durationDays || 0,
+    status: lr.status?.toLowerCase() || "pending",
+  }));
+
+  if (isLoading) return <LoadingState message="Loading leave requests..." />;
+  if (error) return <ErrorState message="Failed to load leave requests" onRetry={refetch} />;
 
   return (
     <div className="space-y-6">
@@ -65,32 +94,43 @@ export function HRLeave() {
         title="Leave Management"
         description="Review and manage staff leave requests"
       />
-      <DataTable
-        data={[]}
-        columns={columns}
-        keyExtractor={(r) => r.id}
-        emptyMessage="No leave requests"
-        actions={(row) => (
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-green-600 border-green-200 hover:bg-green-50"
-              onClick={() => setConfirmAction({ type: "approve", id: row.id })}
-            >
-              <CheckCircle className="h-4 w-4 mr-1" /> Approve
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-red-600 border-red-200 hover:bg-red-50"
-              onClick={() => setConfirmAction({ type: "reject", id: row.id })}
-            >
-              <XCircle className="h-4 w-4 mr-1" /> Reject
-            </Button>
-          </div>
-        )}
-      />
+      {rows.length === 0 ? (
+        <EmptyState
+          title="No leave requests"
+          description="Leave requests will appear here"
+          illustration="calendar"
+        />
+      ) : (
+        <DataTable
+          data={rows}
+          columns={columns}
+          keyExtractor={(r) => r.id}
+          emptyMessage="No leave requests found"
+          actions={(row) => {
+            if (row.status !== "pending") return null;
+            return (
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-green-600 border-green-200 hover:bg-green-50"
+                  onClick={() => setConfirmAction({ type: "approve", id: row.id })}
+                >
+                  <CheckCircle className="h-4 w-4 mr-1" /> Approve
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-red-600 border-red-200 hover:bg-red-50"
+                  onClick={() => setConfirmAction({ type: "reject", id: row.id })}
+                >
+                  <XCircle className="h-4 w-4 mr-1" /> Reject
+                </Button>
+              </div>
+            );
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={!!confirmAction}

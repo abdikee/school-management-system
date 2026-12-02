@@ -93,6 +93,7 @@ export function TeacherAttendance() {
   const [isLoadingStudents, setIsLoadingStudents] = useState(false);
   const [selectedItem, setSelectedItem] = useState<AttendanceSession | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
 
   const queryClient = useQueryClient();
 
@@ -757,18 +758,23 @@ export function TeacherAttendance() {
       </Tabs>
 
       {/* Create/Edit Session Dialog */}
-      <Dialog open={false} onOpenChange={() => {}}>
+      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create Attendance Session</DialogTitle>
+            <DialogTitle>{selectedItem ? "Edit Attendance Session" : "Create Attendance Session"}</DialogTitle>
           </DialogHeader>
           <SessionForm
             subjects={classSubjectsData || []}
+            initialData={selectedItem}
             onSubmit={(data) => {
-              createSessionMutation.mutate(data);
+              if (selectedItem) {
+                updateSessionMutation.mutate({ id: selectedItem.id, data });
+              } else {
+                createSessionMutation.mutate(data);
+              }
             }}
-            isLoading={createSessionMutation.isPending}
-            onClose={() => {}}
+            isLoading={createSessionMutation.isPending || updateSessionMutation.isPending}
+            onClose={() => { setCreateDialogOpen(false); setSelectedItem(null); }}
           />
         </DialogContent>
       </Dialog>
@@ -782,12 +788,15 @@ function SessionForm({
   onSubmit,
   isLoading,
   onClose,
+  initialData,
 }: {
   subjects: Subject[];
   onSubmit: (data: any) => void;
   isLoading: boolean;
   onClose: () => void;
+  initialData?: AttendanceSession | null;
 }) {
+  const isEditing = !!initialData;
   const form = useForm({
     resolver: zodResolver(
       z.object({
@@ -799,11 +808,11 @@ function SessionForm({
       })
     ),
     defaultValues: {
-      subjectId: "",
-      date: new Date().toISOString().split("T")[0],
-      startTime: "08:00",
-      endTime: "09:00",
-      status: "OPEN",
+      subjectId: initialData?.subjectId || "",
+      date: initialData?.date ? initialData.date.split("T")[0] : new Date().toISOString().split("T")[0],
+      startTime: initialData?.startTime || "08:00",
+      endTime: initialData?.endTime || "09:00",
+      status: initialData?.status || "OPEN",
     },
   });
 
@@ -848,7 +857,7 @@ function SessionForm({
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={isLoading}>{isLoading ? "Saving..." : "Create Session"}</Button>
+          <Button type="submit" disabled={isLoading}>{isLoading ? "Saving..." : isEditing ? "Update Session" : "Create Session"}</Button>
         </DialogFooter>
       </form>
     </Form>

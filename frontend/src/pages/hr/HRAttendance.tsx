@@ -15,8 +15,8 @@ interface StaffAttendanceRow {
 
 export function HRAttendance() {
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["hr-attendance"],
-    queryFn: () => attendanceApi.getAttendanceSessions({ take: 100 }),
+    queryKey: ["hr-staff-attendance"],
+    queryFn: () => attendanceApi.getStaffAttendances({ take: 100 }),
   });
 
   const columns: Column<StaffAttendanceRow>[] = [
@@ -29,7 +29,7 @@ export function HRAttendance() {
       header: "Status",
       render: (value) => (
         <StatusBadge
-          status={value === "present" ? "active" : value === "absent" ? "error" : "warning"}
+          status={value === "present" ? "active" : value === "absent" ? "error" : value === "late" ? "warning" : "default"}
           label={value}
         />
       ),
@@ -40,13 +40,13 @@ export function HRAttendance() {
 
   const rows: StaffAttendanceRow[] = records.map((s: any) => ({
     id: s.id,
-    staffName: s.teacher
-      ? `${s.teacher.user?.firstName ?? ""} ${s.teacher.user?.lastName ?? ""}`.trim()
+    staffName: s.employee
+      ? `${s.employee.user?.firstName ?? ""} ${s.employee.user?.lastName ?? ""}`.trim()
       : "—",
     date: s.date ? new Date(s.date).toLocaleDateString() : "—",
-    checkIn: "—",
-    checkOut: "—",
-    status: s.status === "CLOSED" ? "present" : "absent",
+    checkIn: s.checkIn || "—",
+    checkOut: s.checkOut || "—",
+    status: s.status?.toLowerCase() || "—",
   }));
 
   if (isLoading) return <LoadingState message="Loading staff attendance..." />;

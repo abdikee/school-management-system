@@ -167,7 +167,9 @@ import { RegistrarStatistics } from "@/pages/registrar/Statistics";
 import { ExamCoordinatorDashboard } from "@/pages/exam-coordinator/Dashboard";
 import { ExamCoordinatorExaminations } from "@/pages/exam-coordinator/Examinations";
 import { ExamCoordinatorSchedules } from "@/pages/exam-coordinator/Schedules";
-import { ExamCoordinatorAttendancePage } from "@/pages/exam-coordinator/AttendancePage";
+import { ExamCoordinatorExamAttendance } from "@/pages/exam-coordinator/ExamAttendance";
+import { ExamCoordinatorMarksEntry } from "@/pages/exam-coordinator/MarksEntry";
+import { ExamCoordinatorReviewerQueue } from "@/pages/exam-coordinator/ReviewerQueue";
 import { ExamCoordinatorMarksStatus } from "@/pages/exam-coordinator/MarksStatus";
 import { ExamCoordinatorValidation } from "@/pages/exam-coordinator/Validation";
 
@@ -345,11 +347,13 @@ function AppRoutes() {
           <Route element={<ProtectedRoute allowedRoles={["EXAM_COORDINATOR"]} />}>
             <Route path="/exam-coordinator" element={<ExamCoordinatorDashboard />} />
             <Route path="/exam-coordinator/dashboard" element={<ExamCoordinatorDashboard />} />
-            {/* <Route path="/exam-coordinator/examinations" element={<ExamCoordinatorExaminations />} />
+            <Route path="/exam-coordinator/examinations" element={<ExamCoordinatorExaminations />} />
             <Route path="/exam-coordinator/schedules" element={<ExamCoordinatorSchedules />} />
-            <Route path="/exam-coordinator/attendance" element={<ExamCoordinatorAttendance />} />
+            <Route path="/exam-coordinator/marks-entry" element={<ExamCoordinatorMarksEntry />} />
+            <Route path="/exam-coordinator/reviewer-queue" element={<ExamCoordinatorReviewerQueue />} />
+            <Route path="/exam-coordinator/exam-attendance" element={<ExamCoordinatorExamAttendance />} />
             <Route path="/exam-coordinator/marks-status" element={<ExamCoordinatorMarksStatus />} />
-            <Route path="/exam-coordinator/validation" element={<ExamCoordinatorValidation />} /> */}
+            <Route path="/exam-coordinator/validation" element={<ExamCoordinatorValidation />} />
           </Route>
 
           {/* ========== DEPARTMENT HEAD ROUTES ========== */}

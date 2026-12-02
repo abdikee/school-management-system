@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard, type StatCardProps } from "@/components/charts/Charts";
 import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
-import { ClipboardList, Calendar, Award, FileText, Settings, Users, TrendingUp, AlertTriangle } from "lucide-react";
+import { ClipboardList, Calendar, Award, FileText, Settings, Users, TrendingUp, AlertTriangle, Edit, CheckCircle, Users as UsersIcon, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 
@@ -33,6 +33,51 @@ export function ExamCoordinatorDashboard() {
     },
   ];
 
+  const quickActions = [
+    {
+      title: "Examinations",
+      description: "Manage exams",
+      icon: <ClipboardList className="h-8 w-8 text-green-600" />,
+      href: "/exam-coordinator/examinations",
+    },
+    {
+      title: "Schedules",
+      description: "Exam timetables",
+      icon: <Calendar className="h-8 w-8 text-blue-600" />,
+      href: "/exam-coordinator/schedules",
+    },
+    {
+      title: "Marks Entry",
+      description: "Enter & submit marks",
+      icon: <Edit className="h-8 w-8 text-amber-600" />,
+      href: "/exam-coordinator/marks-entry",
+    },
+    {
+      title: "Reviewer Queue",
+      description: "Approve/return marks",
+      icon: <CheckCircle className="h-8 w-8 text-purple-600" />,
+      href: "/exam-coordinator/reviewer-queue",
+    },
+    {
+      title: "Exam Attendance",
+      description: "Record attendance",
+      icon: <UsersIcon className="h-8 w-8 text-indigo-600" />,
+      href: "/exam-coordinator/exam-attendance",
+    },
+    {
+      title: "Marks Status",
+      description: "Track submissions",
+      icon: <Award className="h-8 w-8 text-amber-600" />,
+      href: "/exam-coordinator/marks-status",
+    },
+    {
+      title: "Validation",
+      description: "Verify completion",
+      icon: <AlertTriangle className="h-8 w-8 text-red-600" />,
+      href: "/exam-coordinator/validation",
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -46,35 +91,16 @@ export function ExamCoordinatorDashboard() {
         ))}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Link to="/exam-coordinator/examinations">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <ClipboardList className="h-8 w-8 text-green-600" />
-            <span className="font-medium">Examinations</span>
-            <span className="text-sm text-gray-500">Manage exams</span>
-          </Button>
-        </Link>
-        <Link to="/exam-coordinator/schedules">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <Calendar className="h-8 w-8 text-blue-600" />
-            <span className="font-medium">Schedules</span>
-            <span className="text-sm text-gray-500">Exam timetables</span>
-          </Button>
-        </Link>
-        <Link to="/exam-coordinator/marks-status">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <Award className="h-8 w-8 text-amber-600" />
-            <span className="font-medium">Marks Status</span>
-            <span className="text-sm text-gray-500">Track submissions</span>
-          </Button>
-        </Link>
-        <Link to="/exam-coordinator/validation">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <AlertTriangle className="h-8 w-8 text-red-600" />
-            <span className="font-medium">Validation</span>
-            <span className="text-sm text-gray-500">Verify completion</span>
-          </Button>
-        </Link>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
+        {quickActions.map((action, index) => (
+          <Link key={index} to={action.href}>
+            <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
+              {action.icon}
+              <span className="font-medium">{action.title}</span>
+              <span className="text-sm text-gray-500">{action.description}</span>
+            </Button>
+          </Link>
+        ))}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
