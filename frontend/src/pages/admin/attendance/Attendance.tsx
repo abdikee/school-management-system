@@ -9,7 +9,8 @@ import { FormField } from "@/components/forms/FormField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Search, Edit, Trash2, Calendar, Users, Clock, CheckCircle, XCircle, MinusCircle, AlertCircle, Loader2, Download, Settings } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -110,7 +111,6 @@ export function AdminAttendancePage() {
   const [classFilter, setClassFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
   const [correctionRecord, setCorrectionRecord] = useState<AttendanceRecord | null>(null);
   const [requestedStatus, setRequestedStatus] = useState<AttendanceStatus>("PRESENT");
   const [correctionReason, setCorrectionReason] = useState("");
@@ -229,32 +229,30 @@ export function AdminAttendancePage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingRecord) {
-      // Update would need a separate mutation - for now just toast
-      toast("Attendance updated", { description: `Record for ${formData.studentId} has been updated.` });
-    } else {
-      bulkRecordMutation.mutate({
-        classId: formData.classId,
-        subjectId: undefined,
-        date: formData.date,
-        records: [{
-          studentId: formData.studentId,
-          status: formData.status,
-          checkInTime: undefined,
-          checkOutTime: undefined,
-          notes: formData.note,
-        }],
-        recordedById: "", // Will be filled by backend from current user
-      });
-      toast("Attendance recorded", { description: `Attendance for ${formData.studentId} has been recorded.` });
-    }
-    setIsDialogOpen(false);
-    resetForm();
+    bulkRecordMutation.mutate({
+      classId: formData.classId,
+      subjectId: undefined,
+      date: formData.date,
+      records: [{
+        studentId: formData.studentId,
+        status: formData.status,
+        checkInTime: undefined,
+        checkOutTime: undefined,
+        notes: formData.note,
+      }],
+      recordedById: "",
+    }, {
+      onSuccess: () => {
+        toast("Attendance recorded", { description: `Attendance for ${formData.studentId} has been recorded.` });
+        setIsDialogOpen(false);
+        resetForm();
+      },
+      onError: () => toast("Failed to record attendance"),
+    });
   };
 
   const resetForm = () => {
     setFormData({ studentId: "", classId: "", date: new Date().toISOString().split("T")[0], status: "PRESENT", period: "1st Period", note: "" });
-    setEditingRecord(null);
   };
 
   const handleEdit = (record: AttendanceRecord) => {
@@ -454,7 +452,7 @@ export function AdminAttendancePage() {
             </DialogTrigger>
             <DialogContent className="max-w-lg">
               <DialogHeader>
-                <DialogTitle>{editingRecord ? "Edit Attendance" : "Record Attendance"}</DialogTitle>
+                <DialogTitle>Record Attendance</DialogTitle>
               </DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid gap-4 md:grid-cols-2">
@@ -529,7 +527,7 @@ export function AdminAttendancePage() {
                     Cancel
                   </Button>
                   <Button type="submit" disabled={bulkRecordMutation.isPending}>
-                    {bulkRecordMutation.isPending ? "Saving..." : (editingRecord ? "Update" : "Record")}
+                    {bulkRecordMutation.isPending ? "Saving..." : "Record"}
                   </Button>
                 </DialogFooter>
               </form>

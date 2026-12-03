@@ -70,7 +70,7 @@ export function HRAttendance() {
       header: "Status",
       render: (value) => (
         <StatusBadge
-          status={value === "present" ? "active" : value === "absent" ? "error" : value === "late" ? "warning" : "default"}
+          status={value === "present" ? "success" : value === "absent" ? "error" : value === "late" ? "warning" : "info"}
           label={value}
         />
       ),
