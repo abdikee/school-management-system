@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { useTeacherDashboard } from "@/hooks/useReports";
 import { useClassAttendanceReport, useAttendanceTrends, useClassGradeReport } from "@/hooks/useReports";
-import { useClasses } from "@/hooks/useAcademic";
+import { academicApi } from "@/services/api";
 import {
   AttendanceChart,
   AttendanceRateChart,
@@ -34,7 +35,10 @@ export function TeacherReports() {
   const [activeTab, setActiveTab] = useState<"overview" | "attendance" | "grades">("overview");
 
   const { data: teacherDashboard } = useTeacherDashboard();
-  const { data: classes } = useClasses();
+  const { data: classes } = useQuery({
+    queryKey: ["my-classes"],
+    queryFn: () => academicApi.getMyClasses({ take: 100 }),
+  });
   const teacherClasses = teacherDashboard?.counts ? teacherDashboard.counts.classes : 0;
 
   const { data: attendanceSummary, isLoading: attendanceLoading, refetch: refetchAttendance } = useAttendanceSummary(

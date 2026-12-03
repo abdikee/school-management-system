@@ -89,6 +89,50 @@ export interface AnnualResultWithRelations extends AnnualResult {
 export class ResultService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getTranscript(studentId: string, userId: string, userRole: UserRole) {
+    const where: Record<string, any> = { studentId, status: 'PUBLISHED' };
+    if (userRole === 'STUDENT') {
+      const student = await this.prisma.student.findUnique({ where: { userId }, select: { id: true } });
+      if (!student || student.id !== studentId) throw new ForbiddenException('You can only view your own transcript');
+    } else if (userRole === 'PARENT') {
+      const parent = await this.prisma.parent.findUnique({ where: { userId }, select: { id: true } });
+      const relation = parent && await this.prisma.parentStudent.findFirst({
+        where: { parentId: parent.id, studentId, isVerified: true }, select: { id: true },
+      });
+      if (!relation) throw new ForbiddenException('You can only view a verified child transcript');
+    } else if (userRole === 'TEACHER' || userRole === 'HOMEROOM_TEACHER') {
+      const teacher = await this.prisma.teacher.findUnique({ where: { userId }, select: { id: true } });
+      if (!teacher) throw new ForbiddenException('Teacher profile not found');
+      const classes = await this.prisma.class.findMany({
+        where: { OR: [
+          { homeroomTeacherId: teacher.id },
+          { classSubjects: { some: { teacherId: teacher.id } } },
+        ] }, select: { id: true },
+      });
+      where.classId = { in: classes.map((item) => item.id) };
+      if (classes.length === 0) return { studentId, results: [] };
+    }
+
+    const results = await this.prisma.annualResult.findMany({
+      where,
+      include: { academicYear: true, gradeLevel: true },
+      orderBy: { academicYear: { startDate: 'asc' } },
+    });
+    return {
+      studentId,
+      results: results.map((result) => ({
+        academicYear: result.academicYear.name,
+        grade: result.gradeLevel.name,
+        overallScore: result.overallScore,
+        overallGrade: result.overallGrade,
+        gpa: result.gpa,
+        passFailStatus: result.passFailStatus,
+        subjects: result.subjectResults,
+        publishedAt: result.publishedAt,
+      })),
+    };
+  }
+
   // ============================================
   // HELPER METHODS
   // ============================================
@@ -101,26 +145,27 @@ export class ResultService {
     max: number;
     grade: string;
     gpa: number;
+    points?: number;
+    pass?: boolean;
+    label?: string;
   }> {
     const gradingScale = gradingPolicy.gradingScale as Array<{
       min: number;
       max: number;
       grade: string;
-      gpa: number;
+      gpa?: number;
+      points?: number;
+      pass?: boolean;
+      label?: string;
     }>;
-    return gradingScale || [
-      { min: 90, max: 100, grade: 'A+', gpa: 4.0 },
-      { min: 85, max: 89, grade: 'A', gpa: 3.75 },
-      { min: 80, max: 84, grade: 'A-', gpa: 3.5 },
-      { min: 75, max: 79, grade: 'B+', gpa: 3.25 },
-      { min: 70, max: 74, grade: 'B', gpa: 3.0 },
-      { min: 65, max: 69, grade: 'B-', gpa: 2.75 },
-      { min: 60, max: 64, grade: 'C+', gpa: 2.5 },
-      { min: 55, max: 59, grade: 'C', gpa: 2.25 },
-      { min: 50, max: 54, grade: 'C-', gpa: 2.0 },
-      { min: 45, max: 49, grade: 'D', gpa: 1.5 },
-      { min: 0, max: 44, grade: 'F', gpa: 0.0 },
-    ];
+    if (!Array.isArray(gradingScale) || gradingScale.length === 0 || gradingScale.some(
+      (item) => !Number.isFinite(item.min) || !Number.isFinite(item.max) || item.min > item.max || !item.grade ||
+        (typeof item.pass !== 'boolean' && typeof item.label !== 'string'),
+    )) {
+      throw new BadRequestException('The selected grading policy has no valid grading scale');
+    }
+    return [...gradingScale].map((item) => ({ ...item, gpa: item.gpa ?? item.points ?? 0 }))
+      .sort((a, b) => b.min - a.min);
   }
 
   /**
@@ -132,9 +177,15 @@ export class ResultService {
         return { grade: scale.grade, gpa: scale.gpa };
       }
     }
-    // Default to lowest grade
-    const lowest = gradingScale.reduce((a, b) => (a.min < b.min ? a : b));
-    return { grade: lowest.grade, gpa: lowest.gpa };
+    throw new BadRequestException(`No grade configured for score ${percentage}`);
+  }
+
+  private isPassingGrade(grade: string, gradingScale: Array<{ grade: string; pass?: boolean; label?: string }>): boolean {
+    const scale = gradingScale.find((entry) => entry.grade === grade);
+    if (!scale) throw new BadRequestException(`Grade ${grade} is not configured in the grading scale`);
+    if (typeof scale.pass === 'boolean') return scale.pass;
+    if (typeof scale.label === 'string') return !/fail/i.test(scale.label);
+    throw new BadRequestException(`The grading scale has no pass/fail rule for grade ${grade}`);
   }
 
   /**
@@ -142,14 +193,10 @@ export class ResultService {
    */
   private getAssessmentWeights(gradingPolicy: GradingPolicyVersion): Record<string, number> {
     const weights = gradingPolicy.assessmentWeights as Record<string, number>;
-    return weights || {
-      QUIZ: 0.1,
-      ASSIGNMENT: 0.15,
-      CLASSWORK: 0.1,
-      PROJECT: 0.15,
-      MIDTERM: 0.2,
-      FINAL: 0.3,
-    };
+    if (!weights || typeof weights !== 'object' || Array.isArray(weights)) {
+      throw new BadRequestException('The selected grading policy has no assessment weights');
+    }
+    return weights;
   }
 
   // ============================================
@@ -204,6 +251,10 @@ export class ResultService {
     if (!gradingPolicy) {
       throw new NotFoundException('Grading policy version not found');
     }
+    if (gradingPolicy.academicYearId !== dto.academicYearId ||
+      (gradingPolicy.gradeLevelId && gradingPolicy.gradeLevelId !== dto.gradeLevelId)) {
+      throw new BadRequestException('Grading policy does not apply to this academic year and grade');
+    }
 
     // Get class subjects for this class
     const classId = dto.classId || student.classId;
@@ -231,6 +282,8 @@ export class ResultService {
                 academicYearId: dto.academicYearId,
               },
             },
+            isPublished: true,
+            gradingPolicyVersionId: dto.gradingPolicyVersionId,
             date: {
               gte: semester.startDate,
               lte: semester.endDate,
@@ -239,7 +292,7 @@ export class ResultService {
           include: {
             type: true, // Include AssessmentType relation
             grades: {
-              where: { studentId: dto.studentId },
+              where: { studentId: dto.studentId, isPublished: true, markStatus: 'PUBLISHED' },
             },
           },
         },
@@ -258,18 +311,41 @@ export class ResultService {
     for (const classSubject of classSubjects) {
       const subject = classSubject.subject;
       const assessments = classSubject.assessments;
-      if (assessments.length === 0) continue;
+      if (assessments.length === 0) {
+        throw new BadRequestException(`Result is incomplete: no published assessments exist for ${subject.name}`);
+      }
 
-      const assessmentScores = [];
+      const assessmentScores: SubjectResult['assessmentScores'] = [];
       let subjectTotalScore = 0;
       let subjectTotalMaxScore = 0;
+      const categoryTotals = new Map<string, { score: number; count: number; weight: number; label: string }>();
 
       for (const assessment of assessments) {
         const grade = assessment.grades[0];
-        if (!grade) continue;
+        if (!grade) {
+          throw new BadRequestException(`Result is incomplete: ${assessment.name} has no published mark for ${subject.name}`);
+        }
+        if (assessment.maxScore <= 0 || grade.score < 0 || grade.score > assessment.maxScore) {
+          throw new BadRequestException(`Invalid mark recorded for ${assessment.name}`);
+        }
 
         const assessmentTypeName = assessment.type?.name || assessment.typeId;
-        const weight = assessmentWeights[assessment.typeId] || assessmentWeights[assessmentTypeName] || 0;
+        const key = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const configuredWeight = Object.entries(assessmentWeights).find(([name]) =>
+          key(name) === key(assessment.typeId) || key(name) === key(assessmentTypeName),
+        )?.[1];
+        if (typeof configuredWeight !== 'number' || !Number.isFinite(configuredWeight) || configuredWeight <= 0) {
+          throw new BadRequestException(`No positive assessment weight is configured for ${assessmentTypeName}`);
+        }
+        const weight = configuredWeight > 1 ? configuredWeight / 100 : configuredWeight;
+        const categoryKey = key(assessmentTypeName);
+        const category = categoryTotals.get(categoryKey) || { score: 0, count: 0, weight, label: assessmentTypeName };
+        if (Math.abs(category.weight - weight) > 0.000001) {
+          throw new BadRequestException(`Conflicting configured weights for ${assessmentTypeName}`);
+        }
+        category.score += (grade.score / assessment.maxScore) * 100;
+        category.count += 1;
+        categoryTotals.set(categoryKey, category);
         const weightedScore = (grade.score / assessment.maxScore) * 100 * weight;
 
         assessmentScores.push({
@@ -288,7 +364,14 @@ export class ResultService {
 
       if (assessmentScores.length === 0) continue;
 
-      const percentage = (subjectTotalScore / subjectTotalMaxScore) * 100;
+      const totalConfiguredWeight = [...categoryTotals.values()].reduce((sum, item) => sum + item.weight, 0);
+      if (Math.abs(totalConfiguredWeight - 1) > 0.000001) {
+        throw new BadRequestException(`Assessment weights for ${subject.name} must total 100%`);
+      }
+      const percentage = [...categoryTotals.values()].reduce(
+        (sum, item) => sum + (item.score / item.count) * item.weight,
+        0,
+      ) / totalConfiguredWeight;
       const { grade: letterGrade, gpa: gpaPoints } = this.calculateGradeAndGPA(percentage, gradingScale);
 
       subjectResults.push({
@@ -310,6 +393,7 @@ export class ResultService {
     // Calculate overall score and GPA
     const overallPercentage = totalCredits > 0 ? totalWeightedPercentage / totalCredits : 0;
     const { grade: overallGrade, gpa: overallGPA } = this.calculateGradeAndGPA(overallPercentage, gradingScale);
+    const passFailStatus = this.isPassingGrade(overallGrade, gradingScale) ? 'PASS' : 'FAIL';
 
     // Calculate rank in class
     const classStudents = await this.prisma.student.findMany({
@@ -348,14 +432,22 @@ export class ResultService {
 
     let semesterResult: SemesterResult;
 
+    if (existingResult && existingResult.status !== 'DRAFT' && existingResult.status !== 'CALCULATED') {
+      throw new BadRequestException('Approved or published result snapshots are immutable; result correction is not currently available');
+    }
     if (existingResult) {
       semesterResult = await this.prisma.semesterResult.update({
         where: { id: existingResult.id },
         data: {
+          academicYearId: dto.academicYearId,
+          gradeLevelId: dto.gradeLevelId,
+          classId: dto.classId || student.classId,
+          gradingPolicyVersionId: dto.gradingPolicyVersionId,
           subjectResults: subjectResultsJson,
           overallScore: Math.round(overallPercentage * 100) / 100,
           overallGrade,
           gpa: Math.round(overallGPA * 100) / 100,
+          passFailStatus,
           rankInClass,
           calculatedAt: new Date(),
           calculatedById: dto.calculatedById,
@@ -369,12 +461,13 @@ export class ResultService {
           academicYearId: dto.academicYearId,
           semesterId: dto.semesterId,
           gradeLevelId: dto.gradeLevelId,
-          classId: dto.classId,
+          classId: dto.classId || student.classId,
           gradingPolicyVersionId: dto.gradingPolicyVersionId,
           subjectResults: subjectResultsJson,
           overallScore: Math.round(overallPercentage * 100) / 100,
           overallGrade,
           gpa: Math.round(overallGPA * 100) / 100,
+          passFailStatus,
           rankInClass,
           calculatedAt: new Date(),
           calculatedById: dto.calculatedById,
@@ -466,7 +559,7 @@ export class ResultService {
         throw new ForbiddenException('Parent profile not found');
       }
       const isLinked = await this.prisma.parentStudent.findFirst({
-        where: { parentId: parent.id, studentId: result.studentId },
+        where: { parentId: parent.id, studentId: result.studentId, isVerified: true },
       });
       if (!isLinked) {
         throw new ForbiddenException('You can only view your children\'s results');
@@ -536,7 +629,7 @@ export class ResultService {
         return { data: [], total: 0, page, limit };
       }
       const linkedStudents = await this.prisma.parentStudent.findMany({
-        where: { parentId: parent.id },
+        where: { parentId: parent.id, isVerified: true },
         select: { studentId: true },
       });
       if (linkedStudents.length === 0) {
@@ -678,27 +771,24 @@ export class ResultService {
       throw new BadRequestException(`Cannot approve result with status: ${result.status}`);
     }
 
-    const updated = await this.prisma.semesterResult.update({
-      where: { id },
-      data: {
-        status: 'APPROVED',
-        approvedById,
-        approvedAt: new Date(),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const approvedAt = new Date();
+      const updated = await tx.semesterResult.update({
+        where: { id },
+        data: { status: 'APPROVED', approvedById, approvedAt },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: approvedById,
+          action: 'UPDATE',
+          entity: 'SemesterResult',
+          entityId: id,
+          oldData: { status: result.status },
+          newData: { status: 'APPROVED', approvedAt },
+        },
+      });
+      return updated;
     });
-
-    await this.prisma.auditLog.create({
-      data: {
-        userId: approvedById,
-        action: 'UPDATE',
-        entity: 'SemesterResult',
-        entityId: id,
-        oldData: { status: result.status },
-        newData: { status: 'APPROVED' },
-      },
-    });
-
-    return updated;
   }
 
   /**
@@ -725,26 +815,24 @@ export class ResultService {
       throw new BadRequestException(`Only approved results can be published. Current status: ${result.status}`);
     }
 
-    const updated = await this.prisma.semesterResult.update({
-      where: { id },
-      data: {
-        status: 'PUBLISHED',
-        publishedAt: new Date(),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const publishedAt = new Date();
+      const updated = await tx.semesterResult.update({
+        where: { id },
+        data: { status: 'PUBLISHED', publishedAt },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: publishedById,
+          action: 'UPDATE',
+          entity: 'SemesterResult',
+          entityId: id,
+          oldData: { status: result.status },
+          newData: { status: 'PUBLISHED', publishedAt },
+        },
+      });
+      return updated;
     });
-
-    await this.prisma.auditLog.create({
-      data: {
-        userId: publishedById,
-        action: 'UPDATE',
-        entity: 'SemesterResult',
-        entityId: id,
-        oldData: { status: result.status },
-        newData: { status: 'PUBLISHED' },
-      },
-    });
-
-    return updated;
   }
 
   /**
@@ -753,6 +841,8 @@ export class ResultService {
   async getSemesterResultStatistics(
     academicYearId?: string,
     semesterId?: string,
+    classId?: string,
+    gradeLevelId?: string,
   ): Promise<{
     total: number;
     draft: number;
@@ -762,11 +852,17 @@ export class ResultService {
     published: number;
     byGradeLevel: { gradeLevelId: string; gradeLevelName: string; count: number }[];
     averageGPA: number;
+    averageScore: number;
     passRate: number;
+    classAverages: { classId: string; averageScore: number; count: number }[];
+    gradeAverages: { gradeLevelId: string; gradeLevelName: string; averageScore: number; count: number }[];
+    subjectAverages: { subjectId: string; subjectName: string; averageScore: number; count: number }[];
   }> {
     const where: Record<string, unknown> = {};
     if (academicYearId) where.academicYearId = academicYearId;
     if (semesterId) where.semesterId = semesterId;
+    if (classId) where.classId = classId;
+    if (gradeLevelId) where.gradeLevelId = gradeLevelId;
 
     const [total, draft, calculated, underReview, approved, published, byGradeLevel, allResults] = await Promise.all([
       this.prisma.semesterResult.count({ where }),
@@ -782,7 +878,7 @@ export class ResultService {
       }),
       this.prisma.semesterResult.findMany({
         where: { ...where, status: { in: ['APPROVED', 'PUBLISHED'] } },
-        select: { gpa: true, overallScore: true },
+        select: { gpa: true, overallScore: true, passFailStatus: true, classId: true, gradeLevelId: true, subjectResults: true },
       }),
     ]);
 
@@ -792,8 +888,11 @@ export class ResultService {
       ? validGPAs.reduce((a, b) => a + b, 0) / validGPAs.length
       : 0;
 
-    // Calculate pass rate (assuming 50% is passing)
-    const passingResults = allResults.filter((r) => r.overallScore !== null && r.overallScore! >= 50);
+    const validScores = allResults.filter((r) => r.overallScore !== null);
+    const averageScore = validScores.length > 0
+      ? validScores.reduce((sum, result) => sum + result.overallScore!, 0) / validScores.length
+      : 0;
+    const passingResults = allResults.filter((r) => r.passFailStatus === 'PASS');
     const passRate = allResults.length > 0 ? (passingResults.length / allResults.length) * 100 : 0;
 
     // Get grade level names
@@ -804,6 +903,40 @@ export class ResultService {
     });
 
     const gradeLevelMap = new Map(gradeLevels.map((g) => [g.id, g.name]));
+    const gradeAverages = [...new Set(allResults.map((result) => result.gradeLevelId))].map((id) => {
+      const records = allResults.filter((result) => result.gradeLevelId === id && result.overallScore !== null);
+      return {
+        gradeLevelId: id,
+        gradeLevelName: gradeLevelMap.get(id) ?? id,
+        averageScore: records.length ? records.reduce((sum, result) => sum + result.overallScore!, 0) / records.length : 0,
+        count: records.length,
+      };
+    });
+    const classAverages = [...new Set(allResults.map((result) => result.classId).filter((id): id is string => Boolean(id)))].map((id) => {
+      const records = allResults.filter((result) => result.classId === id && result.overallScore !== null);
+      return {
+        classId: id,
+        averageScore: records.length ? records.reduce((sum, result) => sum + result.overallScore!, 0) / records.length : 0,
+        count: records.length,
+      };
+    });
+    const subjects = new Map<string, { name: string; scores: number[] }>();
+    for (const result of allResults) {
+      const rows = result.subjectResults as Array<{ subjectId?: string; subjectName?: string; percentage?: number }>;
+      if (!Array.isArray(rows)) continue;
+      for (const row of rows) {
+        if (!row.subjectId || typeof row.percentage !== 'number') continue;
+        const subject = subjects.get(row.subjectId) ?? { name: row.subjectName ?? row.subjectId, scores: [] };
+        subject.scores.push(row.percentage);
+        subjects.set(row.subjectId, subject);
+      }
+    }
+    const subjectAverages = [...subjects.entries()].map(([subjectId, value]) => ({
+      subjectId,
+      subjectName: value.name,
+      averageScore: value.scores.reduce((sum, score) => sum + score, 0) / value.scores.length,
+      count: value.scores.length,
+    }));
 
     return {
       total,
@@ -818,7 +951,11 @@ export class ResultService {
         count: g._count,
       })),
       averageGPA: Math.round(averageGPA * 100) / 100,
+      averageScore: Math.round(averageScore * 100) / 100,
       passRate: Math.round(passRate * 100) / 100,
+      classAverages,
+      gradeAverages,
+      subjectAverages,
     };
   }
 
@@ -867,6 +1004,10 @@ export class ResultService {
       if (!promotionPolicy) {
         throw new NotFoundException('Promotion policy version not found');
       }
+      if (promotionPolicy.academicYearId !== dto.academicYearId ||
+        (promotionPolicy.gradeLevelId && promotionPolicy.gradeLevelId !== dto.gradeLevelId)) {
+        throw new BadRequestException('Promotion policy does not apply to this academic year and grade');
+      }
     }
 
     // Get both semesters
@@ -892,12 +1033,29 @@ export class ResultService {
     if (semesterResults.length !== 2) {
       throw new BadRequestException('Both semester results must be approved/published before calculating annual result');
     }
+    if (!semesterResults.some((result) => result.semester.name === 'SEMESTER_1') ||
+      !semesterResults.some((result) => result.semester.name === 'SEMESTER_2')) {
+      throw new BadRequestException('Annual calculation requires one result for each configured semester');
+    }
+    if (semesterResults.some((result) => result.gradeLevelId !== dto.gradeLevelId || result.gradingPolicyVersionId !== dto.gradingPolicyVersionId)) {
+      throw new BadRequestException('Semester results must use the same grade and grading policy as the annual result');
+    }
 
-    // Get semester weights
-    const semesterWeights = gradingPolicy.semesterWeights as Record<string, number> || {
-      SEMESTER_1: 0.5,
-      SEMESTER_2: 0.5,
-    };
+    if (gradingPolicy.academicYearId !== dto.academicYearId ||
+      (gradingPolicy.gradeLevelId && gradingPolicy.gradeLevelId !== dto.gradeLevelId)) {
+      throw new BadRequestException('Grading policy does not apply to this academic year and grade');
+    }
+    const semesterWeights = gradingPolicy.semesterWeights as Record<string, number>;
+    const normalizedSemesterWeights = ['semester1', 'semester2'].map((key) => {
+      const value = Object.entries(semesterWeights ?? {}).find(([name]) => name.toLowerCase().replace(/[^a-z0-9]/g, '') === key)?.[1];
+      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+        throw new BadRequestException(`A positive ${key} weight is required by the grading policy`);
+      }
+      return value > 1 ? value / 100 : value;
+    });
+    if (Math.abs(normalizedSemesterWeights.reduce((sum, value) => sum + value, 0) - 1) > 0.000001) {
+      throw new BadRequestException('Semester weights must total 100%');
+    }
 
     // Combine subject results from both semesters
     const subjectMap = new Map<string, {
@@ -925,8 +1083,6 @@ export class ResultService {
 
       for (const subResult of subResults) {
         const existing = subjectMap.get(subResult.subjectId);
-        const semesterWeight = semesterWeights[semResult.semester.name] || 0.5;
-
         if (existing) {
           if (semResult.semester.name === 'SEMESTER_1') {
             existing.semester1Score = subResult.percentage;
@@ -951,6 +1107,13 @@ export class ResultService {
         }
       }
     }
+    if (subjectMap.size === 0) throw new BadRequestException('Annual result is incomplete: no subject results are available');
+
+    const creditRows = await this.prisma.subject.findMany({
+      where: { id: { in: [...subjectMap.keys()] } },
+      select: { id: true, credits: true },
+    });
+    const creditsBySubject = new Map(creditRows.map((subject) => [subject.id, subject.credits || 1]));
 
     // Calculate annual percentages and grades
     const gradingScale = this.getGradingScale(gradingPolicy);
@@ -958,34 +1121,46 @@ export class ResultService {
     let totalCredits = 0;
 
     for (const [, subject] of subjectMap) {
-      const sem1Score = subject.semester1Score || 0;
-      const sem2Score = subject.semester2Score || 0;
-      const sem1Weight = semesterWeights['SEMESTER_1'] || 0.5;
-      const sem2Weight = semesterWeights['SEMESTER_2'] || 0.5;
+      if (subject.semester1Score === null || subject.semester2Score === null) {
+        throw new BadRequestException(`Annual result is incomplete for ${subject.subjectName}: a semester result is missing`);
+      }
+      const sem1Score = subject.semester1Score;
+      const sem2Score = subject.semester2Score;
+      const sem1Weight = normalizedSemesterWeights[0];
+      const sem2Weight = normalizedSemesterWeights[1];
 
       subject.annualPercentage = Math.round((sem1Score * sem1Weight + sem2Score * sem2Weight) * 100) / 100;
       const { grade, gpa } = this.calculateGradeAndGPA(subject.annualPercentage, gradingScale);
       subject.annualGrade = grade;
       subject.annualGPA = gpa;
 
-      totalWeightedPercentage += subject.annualPercentage;
-      totalCredits += 1;
+      const credits = creditsBySubject.get(subject.subjectId) ?? 1;
+      totalWeightedPercentage += subject.annualPercentage * credits;
+      totalCredits += credits;
     }
 
     // Calculate overall annual GPA and grade
     const overallAnnualPercentage = totalCredits > 0 ? totalWeightedPercentage / totalCredits : 0;
     const { grade: overallGrade, gpa: overallGPA } = this.calculateGradeAndGPA(overallAnnualPercentage, gradingScale);
 
-    // Determine pass/fail status based on promotion policy
-    let passFailStatus: string = 'PASS';
-    if (promotionPolicy) {
-      const rules = promotionPolicy.rules as any;
-      // This would implement the actual promotion logic
-      // For now, assume passing if overall >= 50
-      passFailStatus = overallAnnualPercentage >= 50 ? 'PASS' : 'FAIL';
-    } else {
-      passFailStatus = overallAnnualPercentage >= 50 ? 'PASS' : 'FAIL';
-    }
+    const promotionRules = promotionPolicy?.rules as {
+      minimumOverallScore?: number;
+      maximumFailures?: number;
+      passThreshold?: number;
+      minimumPassMark?: number;
+      maxFailedForPromotion?: number;
+    } | undefined;
+    const passThreshold = promotionRules?.passThreshold ?? promotionRules?.minimumPassMark;
+    const maxFailedForPromotion = promotionRules?.maxFailedForPromotion ?? promotionRules?.maximumFailures ?? 0;
+    const failedSubjects = [...subjectMap.values()].filter((subject) =>
+      passThreshold !== undefined
+        ? subject.annualPercentage < passThreshold
+        : !this.isPassingGrade(subject.annualGrade, gradingScale),
+    ).length;
+    const overallPass = passThreshold !== undefined
+      ? overallAnnualPercentage >= passThreshold
+      : this.isPassingGrade(overallGrade, gradingScale);
+    const passFailStatus = overallPass && failedSubjects <= maxFailedForPromotion ? 'PASS' : 'FAIL';
 
     // Calculate rank in class and grade
     const rankInClass: number | null = null;
@@ -1025,10 +1200,18 @@ export class ResultService {
 
     let annualResult: AnnualResult;
 
+    if (existingResult && existingResult.status !== 'DRAFT' && existingResult.status !== 'CALCULATED') {
+      throw new BadRequestException('Approved or published annual result snapshots are immutable; result correction is not currently available');
+    }
     if (existingResult) {
       annualResult = await this.prisma.annualResult.update({
         where: { id: existingResult.id },
         data: {
+          gradeLevelId: dto.gradeLevelId,
+          classId: dto.classId || student.classId,
+          streamId: dto.streamId,
+          gradingPolicyVersionId: dto.gradingPolicyVersionId,
+          promotionPolicyVersionId: dto.promotionPolicyVersionId,
           subjectResults: subjectResultsJson,
           semesterResults: semesterResultsJson,
           overallScore: Math.round(overallAnnualPercentage * 100) / 100,
@@ -1150,7 +1333,7 @@ export class ResultService {
         throw new ForbiddenException('Parent profile not found');
       }
       const isLinked = await this.prisma.parentStudent.findFirst({
-        where: { parentId: parent.id, studentId: result.studentId },
+        where: { parentId: parent.id, studentId: result.studentId, isVerified: true },
       });
       if (!isLinked) {
         throw new ForbiddenException('You can only view your children\'s results');
@@ -1217,7 +1400,7 @@ export class ResultService {
         return { data: [], total: 0, page, limit };
       }
       const linkedStudents = await this.prisma.parentStudent.findMany({
-        where: { parentId: parent.id },
+        where: { parentId: parent.id, isVerified: true },
         select: { studentId: true },
       });
       if (linkedStudents.length === 0) {
@@ -1360,27 +1543,24 @@ export class ResultService {
       throw new BadRequestException(`Cannot approve result with status: ${result.status}`);
     }
 
-    const updated = await this.prisma.annualResult.update({
-      where: { id },
-      data: {
-        status: 'APPROVED',
-        approvedById,
-        approvedAt: new Date(),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const approvedAt = new Date();
+      const updated = await tx.annualResult.update({
+        where: { id },
+        data: { status: 'APPROVED', approvedById, approvedAt },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: approvedById,
+          action: 'UPDATE',
+          entity: 'AnnualResult',
+          entityId: id,
+          oldData: { status: result.status },
+          newData: { status: 'APPROVED', approvedAt },
+        },
+      });
+      return updated;
     });
-
-    await this.prisma.auditLog.create({
-      data: {
-        userId: approvedById,
-        action: 'UPDATE',
-        entity: 'AnnualResult',
-        entityId: id,
-        oldData: { status: result.status },
-        newData: { status: 'APPROVED' },
-      },
-    });
-
-    return updated;
   }
 
   /**
@@ -1407,26 +1587,24 @@ export class ResultService {
       throw new BadRequestException(`Only approved results can be published. Current status: ${result.status}`);
     }
 
-    const updated = await this.prisma.annualResult.update({
-      where: { id },
-      data: {
-        status: 'PUBLISHED',
-        publishedAt: new Date(),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const publishedAt = new Date();
+      const updated = await tx.annualResult.update({
+        where: { id },
+        data: { status: 'PUBLISHED', publishedAt },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: publishedById,
+          action: 'UPDATE',
+          entity: 'AnnualResult',
+          entityId: id,
+          oldData: { status: result.status },
+          newData: { status: 'PUBLISHED', publishedAt },
+        },
+      });
+      return updated;
     });
-
-    await this.prisma.auditLog.create({
-      data: {
-        userId: publishedById,
-        action: 'UPDATE',
-        entity: 'AnnualResult',
-        entityId: id,
-        oldData: { status: result.status },
-        newData: { status: 'PUBLISHED' },
-      },
-    });
-
-    return updated;
   }
 
   /**

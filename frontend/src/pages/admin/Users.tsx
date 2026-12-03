@@ -175,7 +175,7 @@ interface UserRow {
   };
 }
 
-export function AdminUsers() {
+export function AdminUsers({ allowDelete = true, canCreateManagedAccounts = false, protectSuperAdmins = false }: { allowDelete?: boolean; canCreateManagedAccounts?: boolean; protectSuperAdmins?: boolean }) {
   const [activeTab, setActiveTab] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<UserStatus | "">("");
@@ -277,7 +277,16 @@ export function AdminUsers() {
             schoolId: data.schoolId,
           });
         default:
-          throw new Error(`Unsupported role: ${data.role}`);
+          if (!canCreateManagedAccounts) throw new Error(`Unsupported role: ${data.role}`);
+          return usersApi.createManagedAccount({
+            email: data.email,
+            password: data.password,
+            firstName: data.firstName,
+            lastName: data.lastName,
+            phone: data.phone,
+            schoolId: data.schoolId,
+            role: data.role as Exclude<UserRole, "SUPER_ADMIN" | "TEACHER" | "HOMEROOM_TEACHER" | "STUDENT" | "PARENT" | "CASHIER">,
+          });
       }
     },
     onSuccess: () => {
@@ -402,6 +411,12 @@ export function AdminUsers() {
       default:
         return "bg-gray-100 text-gray-800";
     }
+  };
+
+  const getRoleLabel = (role: UserRole) => {
+    if (role === "SUPER_ADMIN") return "Super Admin";
+    if (role === "ADMIN") return "Admin";
+    return role;
   };
 
   const getStatusBadgeColor = (status: UserStatus) => {
@@ -616,7 +631,7 @@ export function AdminUsers() {
                             </TableCell>
                             <TableCell>
                               <span className={cn("inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium", getRoleBadgeColor(user.role))}>
-                                {user.role}
+                                {getRoleLabel(user.role)}
                               </span>
                             </TableCell>
                             <TableCell>
@@ -658,6 +673,7 @@ export function AdminUsers() {
                             <TableCell>{formatDate(user.createdAt)}</TableCell>
                             <TableCell className="text-right">
                               <div className="flex items-center justify-end gap-2">
+                                {(!protectSuperAdmins || user.role !== "SUPER_ADMIN") ? <>
                                 <Button
                                   variant="ghost"
                                   size="icon"
@@ -679,7 +695,7 @@ export function AdminUsers() {
                                     <span className="text-green-600">Activate</span>
                                   )}
                                 </Button>
-                                <Button
+                                {allowDelete && <Button
                                   variant="ghost"
                                   size="icon"
                                   onClick={() => handleDelete(user.id)}
@@ -687,7 +703,7 @@ export function AdminUsers() {
                                   disabled={deleteUserMutation.isPending}
                                 >
                                   <Trash2 className="h-4 w-4 text-red-600" />
-                                </Button>
+                                </Button>}
                                 <Button
                                   variant="ghost"
                                   size="icon"
@@ -699,6 +715,7 @@ export function AdminUsers() {
                                 >
                                   <KeyRound className="h-4 w-4 text-emerald-700" />
                                 </Button>
+                                </> : <span className="text-xs text-muted-foreground">Protected</span>}
                               </div>
                             </TableCell>
                           </TableRow>
@@ -753,6 +770,7 @@ export function AdminUsers() {
             onSubmit={createUserMutation.mutate}
             isLoading={createUserMutation.isPending}
             onClose={() => setCreateDialogOpen(false)}
+            canCreateManagedAccounts={canCreateManagedAccounts}
           />
         </DialogContent>
       </Dialog>
@@ -778,7 +796,7 @@ export function AdminUsers() {
       </Dialog>
 
       {/* Delete Confirmation Dialog */}
-      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+      {allowDelete && <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Delete User</DialogTitle>
@@ -799,7 +817,7 @@ export function AdminUsers() {
             </Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
       <Dialog open={resetPasswordOpen} onOpenChange={setResetPasswordOpen}>
         <DialogContent className="max-w-md">
@@ -837,7 +855,7 @@ export function AdminUsers() {
 }
 
 // Create User Form Component
-function CreateUserForm({ onSubmit, isLoading, onClose }: { onSubmit: (data: CreateUserFormData) => void; isLoading: boolean; onClose: () => void }) {
+function CreateUserForm({ onSubmit, isLoading, onClose, canCreateManagedAccounts }: { onSubmit: (data: CreateUserFormData) => void; isLoading: boolean; onClose: () => void; canCreateManagedAccounts: boolean }) {
   const [role, setRole] = useState<UserRole>("STUDENT");
   const form = useForm<CreateUserFormData>({
     resolver: zodResolver(createUserSchema),
@@ -1204,11 +1222,23 @@ function CreateUserForm({ onSubmit, isLoading, onClose }: { onSubmit: (data: Cre
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    <SelectItem value="ADMIN">Admin</SelectItem>
                     <SelectItem value="TEACHER">Teacher</SelectItem>
                     <SelectItem value="STUDENT">Student</SelectItem>
                     <SelectItem value="PARENT">Parent</SelectItem>
                     <SelectItem value="CASHIER">Cashier</SelectItem>
+                    {canCreateManagedAccounts && <>
+                      <SelectItem value="ADMIN">Admin</SelectItem>
+                      <SelectItem value="PRINCIPAL">Principal</SelectItem>
+                      <SelectItem value="VICE_PRINCIPAL">Vice Principal</SelectItem>
+                      <SelectItem value="ACADEMIC_DIRECTOR">Academic Director</SelectItem>
+                      <SelectItem value="REGISTRAR">Registrar</SelectItem>
+                      <SelectItem value="EXAM_COORDINATOR">Exam Coordinator</SelectItem>
+                      <SelectItem value="DEPARTMENT_HEAD">Department Head</SelectItem>
+                      <SelectItem value="ACCOUNTANT">Accountant</SelectItem>
+                      <SelectItem value="HR_OFFICER">HR Officer</SelectItem>
+                      <SelectItem value="LIBRARIAN">Librarian</SelectItem>
+                      <SelectItem value="GUIDANCE_COUNSELOR">Guidance Counselor</SelectItem>
+                    </>}
                   </SelectContent>
                 </Select>
                 <FormMessage />

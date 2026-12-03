@@ -22,7 +22,7 @@ export const reportsKeys = {
   all: ["reports"] as const,
   dashboard: () => [...reportsKeys.all, "dashboard"] as const,
   dashboardOverview: (params: Record<string, any>) => [...reportsKeys.dashboard(), "overview", params] as const,
-  teacherDashboard: (params: Record<string, any>) => [...reportsKeys.dashboard(), "teacher", params] as const,
+  teacherDashboard: () => [...reportsKeys.dashboard(), "teacher"] as const,
   studentDashboard: () => [...reportsKeys.dashboard(), "student"] as const,
   parentDashboard: () => [...reportsKeys.dashboard(), "parent"] as const,
   attendance: () => [...reportsKeys.all, "attendance"] as const,
@@ -53,10 +53,10 @@ export const useDashboardOverview = (params?: { schoolId?: string; academicYearI
   });
 };
 
-export const useTeacherDashboard = (params?: { schoolId?: string; academicYearId?: string }, enabled = true) => {
+export const useTeacherDashboard = (enabled = true) => {
   return useQuery<TeacherDashboard>({
-    queryKey: reportsKeys.teacherDashboard(params || {}),
-    queryFn: () => reportsApi.getTeacherDashboard(params),
+    queryKey: reportsKeys.teacherDashboard(),
+    queryFn: () => reportsApi.getTeacherDashboard(),
     staleTime: 2 * 60 * 1000,
     enabled,
   });

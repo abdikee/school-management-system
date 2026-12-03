@@ -1,5 +1,6 @@
 import {
   Controller,
+  ForbiddenException,
   Get,
   Query,
   Param,
@@ -33,65 +34,39 @@ export class ReportsController {
   // ============================================
 
   @Get('dashboard')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR)
   @ApiOperation({ summary: 'Get admin dashboard overview' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
   async getDashboardOverview(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
+    @CurrentUser('schoolId') userSchoolId: string | null,
     @Query('schoolId') schoolId?: string,
     @Query('academicYearId') academicYearId?: string,
   ) {
-    return this.reportsService.getDashboardOverview({ schoolId, academicYearId });
+    const scopedSchoolId = role === UserRole.SUPER_ADMIN ? schoolId : userSchoolId;
+    if (role !== UserRole.SUPER_ADMIN && schoolId && schoolId !== userSchoolId) {
+      throw new ForbiddenException('You cannot view another school dashboard');
+    }
+    if (role !== UserRole.SUPER_ADMIN && !scopedSchoolId) {
+      throw new ForbiddenException('Your account is not assigned to a school');
+    }
+    return this.reportsService.getDashboardOverview({ schoolId: scopedSchoolId ?? undefined, academicYearId, userId });
+  }
+
+  @Get('dashboard/principal')
+  @Roles(UserRole.PRINCIPAL)
+  @ApiOperation({ summary: 'Get school-scoped principal dashboard metrics' })
+  async getPrincipalDashboard(@CurrentUser('id') userId: string) {
+    return this.reportsService.getPrincipalDashboard(userId);
   }
 
   @Get('dashboard/teacher')
   @Roles(UserRole.TEACHER)
   @ApiOperation({ summary: 'Get teacher dashboard overview' })
-  async getTeacherDashboard(
-    @CurrentUser('id') userId: string,
-    @Query('schoolId') schoolId?: string,
-    @Query('academicYearId') academicYearId?: string,
-  ) {
-    // Get teacher's classes
-    const teacher = await this.reportsService['prisma'].teacher.findUnique({
-      where: { userId },
-      include: { classSubjects: { include: { class: { include: { gradeLevel: true } } } } },
-    });
-
-    if (!teacher) {
-      return { counts: {}, attendance: {}, finance: {}, recentEnrollments: [], unreadNotifications: 0 };
-    }
-
-    const classIds = teacher.classSubjects.map((cs) => cs.classId);
-
-    const [
-      studentCount,
-      attendanceSummary,
-      recentEnrollments,
-      unreadNotifications,
-    ] = await Promise.all([
-      this.reportsService['prisma'].student.count({
-        where: { classId: { in: classIds }, status: 'ACTIVE' },
-      }),
-      this.reportsService.getAttendanceSummary({
-        classId: classIds[0], // First class for summary
-        dateFrom: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-      }),
-      this.reportsService['prisma'].student.findMany({
-        where: { classId: { in: classIds }, enrollmentDate: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }, status: 'ACTIVE' },
-        include: { user: { select: { firstName: true, lastName: true } }, class: { select: { name: true } } },
-        orderBy: { enrollmentDate: 'desc' },
-        take: 10,
-      }),
-      this.reportsService['prisma'].notification.count({ where: { isRead: false, userId } }),
-    ]);
-
-    return {
-      counts: { students: studentCount, classes: classIds.length },
-      attendance: { rate: attendanceSummary.attendanceRate, records: attendanceSummary.totalRecords },
-      recentEnrollments,
-      unreadNotifications,
-    };
+  async getTeacherDashboard(@CurrentUser('id') userId: string) {
+    return this.reportsService.getTeacherDashboard(userId);
   }
 
   @Get('dashboard/student')
@@ -100,35 +75,7 @@ export class ReportsController {
   async getStudentDashboard(
     @CurrentUser('id') userId: string,
   ) {
-    const student = await this.reportsService['prisma'].student.findUnique({
-      where: { userId },
-      include: { class: { include: { gradeLevel: true, academicYear: true } }, user: true },
-    });
-
-    if (!student) {
-      return { attendance: {}, grades: {}, fees: {}, notifications: 0 };
-    }
-
-    const [
-      attendanceSummary,
-      gradeReport,
-      pendingInvoices,
-      unreadNotifications,
-    ] = await Promise.all([
-      this.reportsService.getStudentAttendanceReport({ studentId: student.id, dateFrom: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) }),
-      this.reportsService.getStudentGradeReport({ studentId: student.id }),
-      this.reportsService['prisma'].invoice.count({
-        where: { studentId: student.id, status: { in: ['PENDING', 'OVERDUE'] } },
-      }),
-      this.reportsService['prisma'].notification.count({ where: { isRead: false, userId } }),
-    ]);
-
-    return {
-      attendance: { rate: attendanceSummary.summary.attendanceRate, records: attendanceSummary.summary.total },
-      grades: { overall: gradeReport.overall.average, subjects: gradeReport.subjectReports.length },
-      fees: { pendingInvoices },
-      notifications: unreadNotifications,
-    };
+    return this.reportsService.getStudentDashboard(userId);
   }
 
   @Get('dashboard/parent')
@@ -137,48 +84,7 @@ export class ReportsController {
   async getParentDashboard(
     @CurrentUser('id') userId: string,
   ) {
-    const parent = await this.reportsService['prisma'].parent.findUnique({
-      where: { userId },
-      include: {
-        students: { include: { user: true, class: { include: { gradeLevel: true } } } },
-        parentRelations: {
-          include: {
-            student: { include: { user: true, class: { include: { gradeLevel: true } } } },
-          },
-        },
-      },
-    });
-
-    if (!parent) {
-      return { children: [], notifications: 0 };
-    }
-
-    const linkedStudents = [
-      ...parent.students,
-      ...parent.parentRelations
-        .map((relation) => relation.student)
-        .filter((student) => !parent.students.some((directStudent) => directStudent.id === student.id)),
-    ];
-
-    const childrenReports = await Promise.all(
-      linkedStudents.map(async (student) => {
-        const [attendanceSummary, gradeReport, pendingInvoices] = await Promise.all([
-          this.reportsService.getStudentAttendanceReport({ studentId: student.id, dateFrom: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) }),
-          this.reportsService.getStudentGradeReport({ studentId: student.id }),
-          this.reportsService['prisma'].invoice.count({ where: { studentId: student.id, status: { in: ['PENDING', 'OVERDUE'] } } }),
-        ]);
-        return {
-          student: { id: student.id, studentId: student.studentId, user: student.user, class: student.class },
-          attendance: { rate: attendanceSummary.summary.attendanceRate, records: attendanceSummary.summary.total },
-          grades: { overall: gradeReport.overall.average, subjects: gradeReport.subjectReports.length },
-          fees: { pendingInvoices },
-        };
-      }),
-    );
-
-    const unreadNotifications = await this.reportsService['prisma'].notification.count({ where: { isRead: false, userId } });
-
-    return { children: childrenReports, notifications: unreadNotifications };
+    return this.reportsService.getParentDashboard(userId);
   }
 
   // ============================================
@@ -194,6 +100,8 @@ export class ReportsController {
   @ApiQuery({ name: 'dateFrom', required: false, type: String })
   @ApiQuery({ name: 'dateTo', required: false, type: String })
   async getAttendanceSummary(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
     @Query('schoolId') schoolId?: string,
     @Query('academicYearId') academicYearId?: string,
     @Query('classId') classId?: string,
@@ -206,6 +114,7 @@ export class ReportsController {
       classId,
       dateFrom: dateFrom ? new Date(dateFrom) : undefined,
       dateTo: dateTo ? new Date(dateTo) : undefined,
+      teacherUserId: role === UserRole.TEACHER ? userId : undefined,
     });
   }
 
@@ -240,6 +149,8 @@ export class ReportsController {
   @ApiQuery({ name: 'subjectId', required: false, type: String })
   async getClassAttendanceReport(
     @Param('classId') classId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
     @Query('subjectId') subjectId?: string,
@@ -249,6 +160,7 @@ export class ReportsController {
       dateFrom: dateFrom ? new Date(dateFrom) : undefined,
       dateTo: dateTo ? new Date(dateTo) : undefined,
       subjectId,
+      teacherUserId: role === UserRole.TEACHER ? userId : undefined,
     });
   }
 
@@ -262,6 +174,8 @@ export class ReportsController {
   @ApiQuery({ name: 'dateTo', required: false, type: String })
   @ApiQuery({ name: 'groupBy', required: false, enum: ['day', 'week', 'month'] })
   async getAttendanceTrends(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
     @Query('schoolId') schoolId?: string,
     @Query('academicYearId') academicYearId?: string,
     @Query('classId') classId?: string,
@@ -276,6 +190,7 @@ export class ReportsController {
       dateFrom: dateFrom ? new Date(dateFrom) : undefined,
       dateTo: dateTo ? new Date(dateTo) : undefined,
       groupBy,
+      teacherUserId: role === UserRole.TEACHER ? userId : undefined,
     });
   }
 
@@ -292,6 +207,8 @@ export class ReportsController {
   @ApiQuery({ name: 'subjectId', required: false, type: String })
   @ApiQuery({ name: 'term', required: false, enum: Term })
   async getGradeSummary(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
     @Query('schoolId') schoolId?: string,
     @Query('academicYearId') academicYearId?: string,
     @Query('classId') classId?: string,
@@ -304,6 +221,7 @@ export class ReportsController {
       classId,
       subjectId,
       term,
+      teacherUserId: role === UserRole.TEACHER ? userId : undefined,
     });
   }
 
@@ -338,6 +256,8 @@ export class ReportsController {
   @ApiQuery({ name: 'term', required: false, enum: Term })
   async getClassGradeReport(
     @Param('classId') classId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
     @Query('subjectId') subjectId?: string,
     @Query('academicYearId') academicYearId?: string,
     @Query('term') term?: Term,
@@ -347,6 +267,7 @@ export class ReportsController {
       subjectId,
       academicYearId,
       term,
+      teacherUserId: role === UserRole.TEACHER ? userId : undefined,
     });
   }
 
@@ -355,20 +276,29 @@ export class ReportsController {
   // ============================================
 
   @Get('finance/dashboard')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.ACCOUNTANT, UserRole.CASHIER)
   @ApiOperation({ summary: 'Get finance dashboard' })
   @ApiQuery({ name: 'schoolId', required: false, type: String })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
   @ApiQuery({ name: 'dateFrom', required: false, type: String })
   @ApiQuery({ name: 'dateTo', required: false, type: String })
   async getFinanceDashboard(
+    @CurrentUser('role') role: UserRole,
+    @CurrentUser('schoolId') userSchoolId: string | null,
     @Query('schoolId') schoolId?: string,
     @Query('academicYearId') academicYearId?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
   ) {
+    const scopedSchoolId = role === UserRole.SUPER_ADMIN ? schoolId : userSchoolId;
+    if (role !== UserRole.SUPER_ADMIN && schoolId && schoolId !== userSchoolId) {
+      throw new ForbiddenException('You cannot view another school financial dashboard');
+    }
+    if (role !== UserRole.SUPER_ADMIN && !scopedSchoolId) {
+      throw new ForbiddenException('Your account is not assigned to a school');
+    }
     return this.reportsService.getFinanceDashboard({
-      schoolId,
+      schoolId: scopedSchoolId ?? undefined,
       academicYearId,
       dateFrom: dateFrom ? new Date(dateFrom) : undefined,
       dateTo: dateTo ? new Date(dateTo) : undefined,

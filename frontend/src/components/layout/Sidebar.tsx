@@ -106,6 +106,8 @@ function renderNavItem(
 const navigationConfig: Record<string, NavItem[]> = {
   SUPER_ADMIN: [
     { label: "Dashboard", href: "/super-admin", icon: <LayoutDashboard className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
+    { label: "User Management", href: "/super-admin/users", icon: <UsersIcon className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
+    { label: "Roles & Permissions", href: "/super-admin/roles-permissions", icon: <Shield className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
     { label: "System Settings", href: "/super-admin/settings", icon: <Settings className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
     { label: "Backup & Restore", href: "/super-admin/backups", icon: <Archive className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
     { label: "Audit Logs", href: "/super-admin/audit", icon: <Shield className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },

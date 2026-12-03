@@ -22,10 +22,17 @@ export function SuperAdminAuditLog() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [userFilter, setUserFilter] = useState("");
-
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["super-admin-audit-log", dateFrom, dateTo, userFilter],
-    queryFn: () => usersApi.getActivity({ take: 200 }),
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
+  const query = useQuery({
+    queryKey: ["super-admin-audit-log", dateFrom, dateTo, userFilter, page, pageSize],
+    queryFn: () => usersApi.getActivity({
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+      actor: userFilter.trim() || undefined,
+    }),
   });
 
   const columns: Column<AuditRow>[] = [
@@ -34,75 +41,47 @@ export function SuperAdminAuditLog() {
     { key: "role", header: "Role", sortable: true },
     { key: "action", header: "Action", sortable: true },
     { key: "resource", header: "Resource" },
-    { key: "ip", header: "IP Address" },
+    { key: "ip", header: "IP address" },
   ];
 
-  const allRows: AuditRow[] = (data?.data ?? []).map((entry: any) => ({
-    id: entry.id,
-    timestamp: entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "—",
-    user: entry.user
-      ? `${entry.user.firstName ?? ""} ${entry.user.lastName ?? ""}`.trim()
-      : "System",
-    role: entry.user?.role ?? "—",
-    action: entry.action ?? "—",
-    resource: entry.entity ?? "—",
-    ip: entry.ip ?? "—",
-  }));
-
-  const rows = allRows.filter((r) => {
-    if (userFilter && !r.user.toLowerCase().includes(userFilter.toLowerCase())) return false;
-    return true;
+  const rows: AuditRow[] = (query.data?.data ?? []).map((entry) => {
+      const created = new Date(entry.createdAt);
+      const actor = entry.user ? `${entry.user.firstName} ${entry.user.lastName}`.trim() : "System";
+      return {
+        id: entry.id,
+        timestamp: created.toLocaleString(),
+        user: actor,
+        role: entry.user?.role ?? "System",
+        action: entry.action,
+        resource: entry.entity + (entry.entityId ? ` · ${entry.entityId}` : ""),
+        ip: entry.ipAddress ?? "—",
+      };
   });
 
-  if (isLoading) return <LoadingState message="Loading audit log..." />;
-  if (error) return <ErrorState message="Failed to load audit log" onRetry={refetch} />;
+  if (query.isLoading) return <LoadingState message="Loading audit log..." />;
+  if (query.error) return <ErrorState message="Failed to load audit log" onRetry={() => void query.refetch()} />;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Audit Log"
-        description="All system activity with actor, action, and timestamp"
-      />
-
-      <div className="flex flex-wrap gap-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-        <div className="space-y-1">
-          <Label>From Date</Label>
-          <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-40" />
-        </div>
-        <div className="space-y-1">
-          <Label>To Date</Label>
-          <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-40" />
-        </div>
-        <div className="space-y-1">
-          <Label>User</Label>
-          <Input
-            placeholder="Filter by user..."
-            value={userFilter}
-            onChange={(e) => setUserFilter(e.target.value)}
-            className="w-48"
-          />
-        </div>
-        <div className="flex items-end">
-          <Button variant="outline" onClick={() => { setDateFrom(""); setDateTo(""); setUserFilter(""); }}>
-            Clear
-          </Button>
-        </div>
+      <PageHeader title="Audit Log" description="Read-only activity history with actor, action, timestamp, target, and request IP" action={<Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>Refresh</Button>} />
+      <div className="flex flex-wrap items-end gap-4 rounded-lg border bg-card p-4">
+        <div className="space-y-1"><Label htmlFor="audit-from">From date</Label><Input id="audit-from" type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} /></div>
+        <div className="space-y-1"><Label htmlFor="audit-to">To date</Label><Input id="audit-to" type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} /></div>
+        <div className="space-y-1"><Label htmlFor="audit-user">Actor</Label><Input id="audit-user" placeholder="Name or email" value={userFilter} onChange={(event) => { setUserFilter(event.target.value); setPage(1); }} /></div>
+        <Button variant="outline" onClick={() => { setDateFrom(""); setDateTo(""); setUserFilter(""); setPage(1); }}>Clear filters</Button>
       </div>
-
+      <p className="text-sm text-muted-foreground">Showing {query.data?.total ?? 0} matching events. Audit records are read-only.</p>
       {rows.length === 0 ? (
-        <EmptyState
-          title="No audit events"
-          description="System activity will be logged here"
-          illustration="document"
-        />
+        <EmptyState title="No audit events match" description="Try clearing or widening the filters." illustration="document" />
       ) : (
-        <DataTable
-          data={rows}
-          columns={columns}
-          keyExtractor={(r) => r.id}
-          searchPlaceholder="Search audit log..."
-          emptyMessage="No audit events found"
-        />
+        <>
+          <DataTable data={rows} columns={columns} keyExtractor={(row) => row.id} searchPlaceholder="Search this page..." emptyMessage="No matching events" />
+          <div className="flex items-center justify-end gap-3">
+            <span className="text-sm text-muted-foreground">Page {page} of {Math.max(1, Math.ceil((query.data?.total ?? 0) / pageSize))}</span>
+            <Button variant="outline" disabled={page === 1} onClick={() => setPage((current) => current - 1)}>Previous</Button>
+            <Button variant="outline" disabled={page * pageSize >= (query.data?.total ?? 0)} onClick={() => setPage((current) => current + 1)}>Next</Button>
+          </div>
+        </>
       )}
     </div>
   );

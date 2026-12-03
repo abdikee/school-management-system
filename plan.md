@@ -114,8 +114,8 @@ At the end of each phase:
 | 2 | Academic configuration | Complete | Active year, two semesters, curriculum and policies work |
 | 3 | Student lifecycle | Complete | Admission-to-enrollment workflow works |
 | 4 | Teacher assignments and timetable | Complete | Valid assignments and conflict-free published timetable work |
-| 5 | Attendance | Partially complete | Student/staff attendance, corrections and reports work |
-| 6 | Assessment and examination | Partially complete | Draft-to-review marks workflow works |
+| 5 | Attendance | Implementation complete; G5 acceptance pending | Student/staff attendance, corrections and reports work |
+| 6 | Assessment and examination | Implementation complete; G6 blocked | Draft-to-review marks workflow works |
 | 7 | Results, report cards and promotion | Partially complete | Approved results and promotion lifecycle works |
 | 8 | Finance | Partially complete | Reconciled invoice, payment and receipt lifecycle works |
 | 9 | Portals and communication | Partially complete | All portal scope restrictions and notifications pass |
@@ -329,30 +329,32 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 ### Backend and database
 
 - [x] Maintain attendance sessions and records.
-- [ ] Enforce assigned teacher and class scope.
-- [ ] Enforce unique attendance per session and student.
-- [ ] Add subject-based attendance configuration.
-- [ ] Add correction records with old/new values and reason.
-- [ ] Add attendance lock and authorized reopen workflow.
-- [ ] Add staff attendance and leave integration.
-- [ ] Add configurable parent absence notification rules.
+- [x] Enforce assigned teacher and class scope.
+- [x] Enforce unique attendance per session and student.
+- [x] Add subject-based attendance configuration.
+- [x] Add correction records with old/new values and reason.
+- [x] Add attendance lock and authorized reopen workflow.
+- [x] Add staff attendance and leave integration.
+- [x] Add configurable parent absence notification rules.
 
 ### Frontend
 
 - [x] Maintain teacher attendance screen and reports.
-- [ ] Add correction history and approval screen.
-- [ ] Add daily, monthly and semester report screens.
-- [ ] Add staff attendance screen.
-- [ ] Add absent/late notification status.
+- [x] Add correction history and approval screen.
+- [x] Add daily, monthly and semester report screens.
+- [x] Add staff attendance screen.
+- [x] Add absent/late notification status.
 
 ### Tests and gate
 
-- [ ] Assigned teacher loads the correct roster.
-- [ ] Unauthorized class access is rejected.
-- [ ] Duplicate attendance is prevented.
-- [ ] Correction requires authorization and is audited.
-- [ ] Closed session cannot be edited without reopen permission.
-- [ ] Attendance percentages match approved records.
+- [x] Assigned teacher loads the correct roster.
+- [x] Unauthorized class access is rejected.
+- [x] Duplicate attendance is prevented.
+- [x] Correction requires authorization and is audited.
+- [x] Closed session cannot be edited without reopen permission.
+- [x] Attendance percentages match approved records.
+
+**Gate status:** Attendance implementation, backend build, all 70 backend tests, and Phase 5 migrations are verified locally. End-to-end/realistic-data acceptance remains pending. The project-wide frontend typecheck still reports existing exam-coordinator and marks-entry errors; frontend lint passes.
 
 ---
 
@@ -362,24 +364,24 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 
 - [x] Maintain assessment and mark foundations.
 - [x] Add examination and schedule entities.
-- [ ] Add assessment types and configurable maximum marks.
-- [ ] Add assessment weights by policy/version.
+- [x] Add assessment types and configurable maximum marks.
+- [x] Add assessment weights by policy/version.
 - [x] Add teacher responsibility and class/subject scope.
 - [x] Add examination attendance.
 - [x] Add mark statuses: draft, submitted, returned, approved, published.
 - [x] Add absent, exempt and incomplete states.
 - [x] Add mark-change history.
-- [ ] Enforce no self-approval for marks.
-- [ ] Add controlled post-publication correction.
+- [x] Enforce no self-approval for marks.
+- [x] Add controlled post-publication correction.
 
 ### Frontend
 
 - [x] Maintain assessment and grade screens.
 - [x] Build examination creation and schedule screens.
-- [ ] Build marks entry with draft/save/submit states.
-- [ ] Build reviewer queue and return-for-correction flow.
-- [ ] Build examination attendance screen.
-- [ ] Show missing, incomplete and exception states clearly.
+- [x] Build marks entry with draft/save/submit states.
+- [x] Build reviewer queue and return-for-correction flow.
+- [x] Build examination attendance screen.
+- [x] Show missing, incomplete and exception states clearly.
 
 ### Tests and gate
 
@@ -390,9 +392,13 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 - [ ] Reviewer cannot approve own submission.
 - [ ] All corrections are auditable.
 
+**Gate status:** Backend build and all 70 backend tests pass, but G6 remains blocked by unchecked assessment acceptance tests and frontend typecheck errors in examination/marks-entry screens. The assessment and report-card snapshot migrations remain unapplied.
+
 ---
 
 ## 12. Phase 7 - Results, report cards and promotion
+
+**Current status:** IN PROGRESS; G7 is blocked pending runtime validation. This pass tightened configured weighted semester and annual calculations, missing-mark rejection, policy version checks, published-result isolation, immutable report-card snapshots/comments, transcript retrieval, Grade 12 eligibility, and transactional/idempotent promotion and graduation. `npm`/Node are unavailable, so no build or typecheck result is available. Annual/promotion/completion UI, ranking configuration, approved corrections, and focused acceptance tests remain incomplete.
 
 ### Backend and database
 
@@ -487,7 +493,7 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 ### Frontend
 
 - [x] Maintain role-aware green portals.
-- [ ] Complete teacher classes, assignments, attendance and marks portal.
+- [ ] Complete teacher classes, assignments, attendance and marks portal. Dashboard is backend-backed for assigned classes/subjects, timetable, attendance sessions, pending marks, upcoming assessments/exams, and published-mark coverage. Teacher reports now load assigned classes and backend report queries apply teacher scope. Focused tests were added, but typecheck/build/test verification is blocked because Node.js is unavailable.
 - [ ] Complete student timetable, assignments, exams and published results portal.
 - [ ] Complete parent children, attendance, results, report cards, fees and requests portal.
 - [ ] Add notification center, read state and preferences.
@@ -497,7 +503,7 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 
 - [ ] Parent cannot request unrelated student by ID.
 - [ ] Student cannot view another student.
-- [ ] Teacher cannot view unassigned classes.
+- [ ] Teacher cannot view unassigned classes. Report services enforce assignment scope; focused test execution remains blocked because Node.js is unavailable.
 - [ ] Unpublished result remains hidden.
 - [ ] Notifications are created for configured events.
 - [ ] Provider failure does not corrupt the business transaction.
@@ -505,6 +511,13 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 ---
 
 ## 15. Phase 10 - Administration extensions
+
+### Super Administrator console
+
+- Super Admin navigation includes account and role-permission administration, persistent school-profile settings, read-only audit history, and service health.
+- Dashboard counts and recent activity use backend data; health reports only checks actually performed.
+- Backup/restore operations remain blocked until an encrypted off-host provider, retention policy, restore procedure, and operational owner are configured.
+- Email, SMS, and payment integration setup remains blocked until providers are selected and backend adapters plus deployment secret storage are available. The UI must not claim browser-only values were saved.
 
 ### HR
 

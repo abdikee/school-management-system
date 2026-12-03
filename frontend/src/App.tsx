@@ -23,7 +23,6 @@ import { NotFound } from "@/pages/auth/NotFound";
 
 // Admin pages (new modular structure)
 import { AdminDashboard } from "@/pages/admin/Dashboard";
-import { AdminUsersPage as AdminUsers } from "@/pages/admin/users/Users";
 import { AdminAcademicYearsPage as AdminAcademicYears } from "@/pages/admin/academic-years/AcademicYears";
 import { AdminSemestersPage as AdminSemesters } from "@/pages/admin/semesters/Semesters";
 import { AdminGradeLevelsPage as AdminGradeLevels } from "@/pages/admin/grade-levels/GradeLevels";
@@ -226,6 +225,8 @@ import { SuperAdminBackups } from "@/pages/super-admin/Backups";
 import { SuperAdminAuditLog } from "@/pages/super-admin/AuditLog";
 import { SuperAdminIntegrations } from "@/pages/super-admin/Integrations";
 import { SuperAdminHealthCheck } from "@/pages/super-admin/HealthCheck";
+import { AdminUsers } from "@/pages/admin/Users";
+import { AdminPermissions } from "@/pages/admin/Permissions";
 
 import "@/styles/globals.css";
 
@@ -245,7 +246,7 @@ function AppRoutes() {
     <Routes>
       {/* Public routes */}
       <Route element={<PublicRoute><Outlet /></PublicRoute>}>
-        <Route path="/login" element={<Login />} />
+        <Route path="/login" element={<AuthLayout><Login /></AuthLayout>} />
         <Route path="/register" element={<StudentRegistrationPage />} />
         <Route path="/student/register" element={<StudentRegistrationPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -260,6 +261,8 @@ function AppRoutes() {
           <Route element={<ProtectedRoute allowedRoles={["SUPER_ADMIN"]}><Outlet /></ProtectedRoute>}>
             <Route path="/super-admin" element={<SuperAdminDashboard />} />
             <Route path="/super-admin/dashboard" element={<SuperAdminDashboard />} />
+            <Route path="/super-admin/users" element={<AdminUsers allowDelete={false} canCreateManagedAccounts protectSuperAdmins />} />
+            <Route path="/super-admin/roles-permissions" element={<AdminPermissions />} />
             <Route path="/super-admin/settings" element={<SuperAdminSystemSettings />} />
             <Route path="/super-admin/backups" element={<SuperAdminBackups />} />
             <Route path="/super-admin/audit" element={<SuperAdminAuditLog />} />

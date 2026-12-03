@@ -2,38 +2,37 @@ import { useQuery } from "@tanstack/react-query";
 import { reportsApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard, type StatCardProps } from "@/components/charts/Charts";
-import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
+import { LoadingState, EmptyState, ErrorState } from "@/components/feedback/Feedback";
 import { DollarSign, Receipt, CreditCard, Calendar, Users, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 
 export function CashierDashboard() {
-  const { data: dashboard, isLoading } = useQuery({
+  const { data: dashboard, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["cashier-dashboard"],
     queryFn: () => reportsApi.getFinanceDashboard(),
     staleTime: 2 * 60 * 1000,
   });
 
-  if (isLoading) {
-    return <LoadingState message="Loading dashboard..." />;
-  }
+  if (isLoading) return <LoadingState message="Loading cashier dashboard..." />;
+  if (error || !dashboard) return <ErrorState message="Could not load payment totals." onRetry={() => void refetch()} />;
 
   const stats: StatCardProps[] = [
     {
       title: "Collected Today",
-      value: `ETB ${(dashboard?.collectedAmount || 0).toLocaleString()}`,
+      value: `ETB ${dashboard.todayCollectedAmount.toLocaleString()}`,
       icon: <DollarSign className="h-6 w-6" />,
       color: "green",
     },
     {
       title: "Pending Amount",
-      value: `ETB ${(dashboard?.pendingAmount || 0).toLocaleString()}`,
+      value: `ETB ${dashboard.pendingAmount.toLocaleString()}`,
       icon: <Receipt className="h-6 w-6" />,
       color: "amber",
     },
     {
       title: "Overdue Amount",
-      value: `ETB ${(dashboard?.overdueAmount || 0).toLocaleString()}`,
+      value: `ETB ${dashboard.overdueAmount.toLocaleString()}`,
       icon: <CreditCard className="h-6 w-6" />,
       color: "red",
     },
@@ -44,6 +43,7 @@ export function CashierDashboard() {
       <PageHeader
         title="Cashier Dashboard"
         description="Daily collection overview and payment management"
+        action={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>{isFetching ? "Refreshing…" : "Refresh"}</Button>}
       />
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -83,14 +83,7 @@ export function CashierDashboard() {
         </Link>
       </div>
 
-      <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Recent Payments</h3>
-        <EmptyState
-          title="No payments recorded today"
-          description="Payments will appear here as they are processed"
-          illustration="document"
-        />
-      </div>
+      <div className="rounded-lg border bg-card p-5"><h2 className="mb-3 text-lg font-semibold">Recent payments</h2>{dashboard.recentPayments.length ? <ul className="divide-y">{dashboard.recentPayments.slice(0, 8).map((payment) => <li key={payment.id} className="flex justify-between gap-3 py-3"><div><p className="font-medium">{payment.invoice?.student?.user?.firstName} {payment.invoice?.student?.user?.lastName}</p><p className="text-sm text-muted-foreground">{payment.invoice?.invoiceNumber} · {new Date(payment.paidAt).toLocaleString()}</p></div><span className="font-medium">ETB {payment.amount.toLocaleString()}</span></li>)}</ul> : <EmptyState title="No payments recorded" description="Payments will appear here after they are recorded." illustration="document" />}<p className="mt-3 text-sm text-muted-foreground">Collected today: ETB {dashboard.todayCollectedAmount.toLocaleString()} · This month: ETB {dashboard.monthCollectedAmount.toLocaleString()}</p></div>
     </div>
   );
 }

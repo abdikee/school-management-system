@@ -413,33 +413,8 @@ export class ExaminationController {
   // MARK HISTORY
   // ============================================
 
-  @Post(':examinationId/mark-history')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
-  @Permissions('examinations.manage')
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Record mark change history' })
-  async recordMarkChange(
-    @Param('examinationId') examinationId: string,
-    @Body() data: {
-      studentId: string;
-      scheduleId: string;
-      previousScore?: number;
-      previousStatus?: MarkEntryStatus;
-      newScore?: number;
-      newStatus?: MarkEntryStatus;
-      reason?: string;
-    },
-    @CurrentUser('id') userId: string,
-  ) {
-    return this.examinationService.recordMarkChange({
-      examinationId,
-      ...data,
-      changedById: userId,
-    });
-  }
-
   @Get(':examinationId/mark-history')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Get mark change history' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -478,7 +453,7 @@ export class ExaminationController {
     @Param('scheduleId') scheduleId: string,
     @Body() data: {
       studentId: string;
-      score: number;
+      score?: number;
       status: MarkEntryStatus;
       feedback?: string;
       isDraft?: boolean;
@@ -504,7 +479,7 @@ export class ExaminationController {
     @Body() data: {
       marks: Array<{
         studentId: string;
-        score: number;
+        score?: number;
         status: MarkEntryStatus;
         feedback?: string;
         isDraft?: boolean;
@@ -521,17 +496,21 @@ export class ExaminationController {
   }
 
   @Get(':examinationId/schedules/:scheduleId/marks')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
   @ApiOperation({ summary: 'Get exam marks' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
   @ApiQuery({ name: 'studentId', required: false, type: String })
+  @ApiQuery({ name: 'status', required: false, enum: ['DRAFT', 'SUBMITTED', 'RETURNED', 'APPROVED', 'PUBLISHED', 'CORRECTED'] })
   async getExamMarks(
     @Param('examinationId') examinationId: string,
     @Param('scheduleId') scheduleId: string,
     @Query('skip') skip?: number,
     @Query('take') take?: number,
     @Query('studentId') studentId?: string,
+    @Query('status') status?: MarkStatus,
+    @CurrentUser('id') userId?: string,
+    @CurrentUser('role') role?: UserRole,
   ) {
     return this.examinationService.getExamMarks({
       examinationId,
@@ -539,6 +518,9 @@ export class ExaminationController {
       skip: skip ? Number(skip) : 0,
       take: take ? Number(take) : 50,
       studentId,
+      status,
+      requesterId: userId,
+      requesterRole: role,
     });
   }
 
@@ -593,21 +575,38 @@ export class ExaminationController {
     });
   }
 
-  @Get(':examinationId/reviewer-queue')
+  @Patch(':examinationId/schedules/:scheduleId/marks/publish')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD)
+  @Permissions('examinations.manage')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Publish approved examination marks' })
+  async publishMarks(
+    @Param('examinationId') examinationId: string,
+    @Param('scheduleId') scheduleId: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.examinationService.publishMarks({ examinationId, scheduleId, publisherId: userId });
+  }
+
+  @Get('reviewer-queue')
   @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD)
   @ApiOperation({ summary: 'Get reviewer queue (marks pending review)' })
+  @ApiQuery({ name: 'examinationId', required: false, type: String })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
   @ApiQuery({ name: 'teacherId', required: false, type: String })
+  @ApiQuery({ name: 'status', required: false, enum: ['pending', 'reviewed'] })
   async getReviewerQueue(
-    @Param('examinationId') examinationId?: string,
+    @Query('examinationId') examinationId?: string,
     @Query('skip') skip?: number,
     @Query('take') take?: number,
     @Query('teacherId') teacherId?: string,
+    @Query('status') status?: 'pending' | 'reviewed',
   ) {
     return this.examinationService.getReviewerQueue({
       examinationId,
       teacherId,
+      status,
       skip: skip ? Number(skip) : 0,
       take: take ? Number(take) : 20,
     });

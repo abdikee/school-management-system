@@ -35,7 +35,7 @@ interface MarkEntryRow {
   studentIdNumber: string;
   status: ExamAttendanceStatus;
   score: number | null;
-  markStatus: MarkStatus;
+  markStatus: MarkStatus | 'MISSING';
   feedback: string;
   isDraft: boolean;
 }
@@ -103,6 +103,12 @@ export function ExamCoordinatorMarksEntry() {
     enabled: !!selectedExamination,
   });
 
+  const { data: examAttendanceResponse, isLoading: examAttendanceLoading } = useQuery({
+    queryKey: ['exam-attendance-for-mark-entry', selectedExamination?.id, selectedSchedule?.id],
+    queryFn: () => examinationApi.getExamAttendances(selectedExamination!.id, { scheduleId: selectedSchedule!.id, take: 200 }),
+    enabled: !!selectedExamination && !!selectedSchedule,
+  });
+
   // Fetch marks for selected schedule
   const { data: marksResponse, isLoading, error, refetch } = useQuery({
     queryKey: ['exam-marks', filters],
@@ -112,6 +118,7 @@ export function ExamCoordinatorMarksEntry() {
         skip: (filters.page - 1) * (filters.limit || 50),
         take: filters.limit || 50,
         studentId: filters.studentId,
+        status: filters.status,
       });
     },
     enabled: !!selectedSchedule,
@@ -124,6 +131,7 @@ export function ExamCoordinatorMarksEntry() {
     onSuccess: () => {
       toast.success('Mark saved successfully');
       queryClient.invalidateQueries({ queryKey: ['exam-marks'] });
+      queryClient.invalidateQueries({ queryKey: ['mark-entry-progress'] });
       setIsMarkEntryDialogOpen(false);
       setEditingMark(null);
     },
@@ -139,6 +147,7 @@ export function ExamCoordinatorMarksEntry() {
     onSuccess: (result) => {
       toast.success(`${result.count} marks saved successfully`);
       queryClient.invalidateQueries({ queryKey: ['exam-marks'] });
+      queryClient.invalidateQueries({ queryKey: ['mark-entry-progress'] });
       setBulkEntryMode(false);
       setBulkMarks({});
     },
@@ -164,12 +173,14 @@ export function ExamCoordinatorMarksEntry() {
     const exam = examinations.find(e => e.id === examinationId) || null;
     setSelectedExamination(exam);
     setSelectedSchedule(null);
+    setBulkMarks({});
     setFilters(prev => ({ ...prev, page: 1 }));
   };
 
   const handleScheduleChange = (scheduleId: string) => {
     const schedule = schedules.find(s => s.id === scheduleId) || null;
     setSelectedSchedule(schedule);
+    setBulkMarks({});
     setFilters(prev => ({ ...prev, page: 1 }));
   };
 
@@ -193,7 +204,7 @@ export function ExamCoordinatorMarksEntry() {
         score: mark.score,
         status: mark.status as ExamAttendanceStatus,
         feedback: mark.feedback || '',
-        isDraft: mark.markStatus === 'DRAFT',
+        isDraft: mark.markStatus === 'DRAFT' || mark.markStatus === 'RETURNED',
       });
     } else {
       setEditingMark(null);
@@ -210,6 +221,15 @@ export function ExamCoordinatorMarksEntry() {
 
   const handleMarkSubmit = (data: MarkEntryFormData) => {
     if (!selectedSchedule || !selectedExamination) return;
+    const attendance = examAttendances.find((record) => record.studentId === data.studentId);
+    if (!attendance) {
+      toast.error('Record examination attendance before entering this mark');
+      return;
+    }
+    if (attendance.status !== data.status) {
+      toast.error(`This student's recorded attendance is ${attendance.status}. Update it in Examination Attendance first.`);
+      return;
+    }
 
     const markData: MarkEntryRequest = {
       studentId: data.studentId,
@@ -224,6 +244,11 @@ export function ExamCoordinatorMarksEntry() {
 
   const handleBulkSave = () => {
     if (!selectedSchedule || !selectedExamination) return;
+    const missingAttendance = Object.keys(bulkMarks).some((studentId) => !examAttendances.some((record) => record.studentId === studentId));
+    if (missingAttendance) {
+      toast.error('Record examination attendance for every listed student before saving marks');
+      return;
+    }
 
     const marks = Object.entries(bulkMarks).map(([studentId, mark]) => ({
       studentId,
@@ -287,6 +312,27 @@ export function ExamCoordinatorMarksEntry() {
     enabled: !!selectedSchedule?.classSubjectId,
   });
   const students = (studentsResponse?.data || []) as Student[];
+  const examAttendances = examAttendanceResponse?.data || [];
+
+  useEffect(() => {
+    if (!bulkEntryMode || examAttendanceLoading || !examAttendanceResponse) return;
+    setBulkMarks((current) => {
+      const next = { ...current };
+      for (const student of students) {
+        if (next[student.id]) continue;
+        const existingMark = marks.find((mark) => mark.studentId === student.id);
+        const attendance = examAttendances.find((record) => record.studentId === student.id);
+        next[student.id] = {
+          studentId: student.id,
+          score: existingMark?.score ?? null,
+          status: attendance?.status || existingMark?.status || 'PRESENT',
+          feedback: existingMark?.feedback || '',
+          isDraft: !existingMark || existingMark.markStatus === 'DRAFT' || existingMark.markStatus === 'RETURNED',
+        };
+      }
+      return next;
+    });
+  }, [bulkEntryMode, examAttendanceLoading, examAttendanceResponse, students, marks, examAttendances]);
 
   const columns: Column<MarkEntryRow>[] = [
     { key: 'studentIdNumber', header: 'Student ID', sortable: true },
@@ -367,7 +413,7 @@ export function ExamCoordinatorMarksEntry() {
     studentIdNumber: mark.student?.studentId || '—',
     status: mark.status,
     score: mark.score,
-    markStatus: mark.markStatus,
+    markStatus: mark.markStatus || 'MISSING',
     feedback: mark.feedback || '—',
     isDraft: mark.markStatus === 'DRAFT',
   }));
@@ -541,7 +587,7 @@ export function ExamCoordinatorMarksEntry() {
               <div className="flex items-center justify-center h-64 text-red-500">
                 Failed to load marks
               </div>
-            ) : displayRows.length === 0 ? (
+            ) : displayRows.length === 0 && (!bulkEntryMode || students.length === 0) ? (
               <EmptyState
                 title="No marks found"
                 description={bulkEntryMode ? "No students to edit" : "Marks will appear here once entered"}
@@ -563,20 +609,10 @@ export function ExamCoordinatorMarksEntry() {
                     {students.map((student) => {
                       const existingMark = marks.find(m => m.studentId === student.id);
                       const bulkMark = bulkMarks[student.id] || {
-                        studentId: student.id,
-                        score: existingMark?.score ?? null,
-                        status: existingMark?.status || 'PRESENT' as ExamAttendanceStatus,
-                        feedback: existingMark?.feedback || '',
-                        isDraft: true,
+                        studentId: student.id, score: null,
+                        status: (examAttendances.find((record) => record.studentId === student.id)?.status || 'PRESENT') as ExamAttendanceStatus,
+                        feedback: '', isDraft: true,
                       };
-
-                      // Initialize bulk mark if not exists
-                      if (!bulkMarks[student.id]) {
-                        setBulkMarks(prev => ({
-                          ...prev,
-                          [student.id]: bulkMark,
-                        }));
-                      }
 
                       return (
                         <div key={student.id} className="grid grid-cols-7 gap-4 items-center p-3 px-4 border-b last:border-0">
@@ -586,7 +622,7 @@ export function ExamCoordinatorMarksEntry() {
                           </span>
                           <Select
                             value={bulkMark.status}
-                            onValueChange={(value) => updateBulkMark(student.id, 'status', value)}
+                            disabled
                           >
                             <SelectTrigger className="w-full">
                               <SelectValue />
@@ -615,7 +651,7 @@ export function ExamCoordinatorMarksEntry() {
                               existingMark?.markStatus === 'APPROVED' ? 'approved' :
                               existingMark?.markStatus === 'PUBLISHED' ? 'published' : 'default'
                             }
-                            label={bulkMark.isDraft ? 'Draft' : existingMark?.markStatus || '—'}
+                            label={existingMark?.markStatus || 'MISSING'}
                           />
                           <Input
                             value={bulkMark.feedback}

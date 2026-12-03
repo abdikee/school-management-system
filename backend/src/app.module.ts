@@ -14,9 +14,11 @@ import { CommunicationModule } from './modules/communication/communication.modul
 import { ReportsModule } from './modules/reports/reports.module';
 import { SearchModule } from './modules/search/search.module';
 import { ExaminationModule } from './modules/examination/examination.module';
+import { AssignmentsModule } from './modules/assignments/assignments.module';
 
 import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
+import { validateEnvironment } from './config/environment.validation';
 import jwtConfig from './config/jwt.config';
 import authConfig from './config/auth.config';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -32,6 +34,7 @@ import { HealthController } from './health.controller';
       isGlobal: true,
       load: [appConfig, databaseConfig, jwtConfig, authConfig],
       envFilePath: ['.env.local', '.env'],
+      validate: validateEnvironment,
     }),
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
@@ -55,6 +58,7 @@ import { HealthController } from './health.controller';
     ReportsModule,
     SearchModule,
     ExaminationModule,
+    AssignmentsModule,
     PoliciesModule,
   ],
   providers: [

@@ -19,7 +19,9 @@ export class ExaminationService {
   /**
    * Validate that a teacher is assigned to teach a subject in a class
    */
-  private async validateTeacherScope(teacherId: string, classSubjectId: string): Promise<void> {
+  private async validateTeacherScope(userId: string, classSubjectId: string): Promise<string> {
+    const teacher = await this.prisma.teacher.findUnique({ where: { userId }, select: { id: true } });
+    if (!teacher) throw new ForbiddenException('Teacher account is not linked to an active teacher record');
     const classSubject = await this.prisma.classSubject.findUnique({
       where: { id: classSubjectId },
       include: { teacher: true },
@@ -29,9 +31,10 @@ export class ExaminationService {
       throw new NotFoundException('Class subject not found');
     }
 
-    if (classSubject.teacherId !== teacherId) {
+    if (classSubject.teacherId !== teacher.id) {
       throw new ForbiddenException('You are not assigned to teach this subject in this class');
     }
+    return teacher.id;
   }
 
   /**
@@ -59,6 +62,58 @@ export class ExaminationService {
     if (score > maxMark) {
       throw new BadRequestException(`Score (${score}) cannot exceed maximum mark (${maxMark})`);
     }
+  }
+
+  private async getOrCreateScheduleAssessment(schedule: any, examination: any): Promise<string> {
+    const name = `[EXAM SCHEDULE] ${schedule.id}`;
+    const existing = await this.prisma.assessment.findFirst({
+      where: { name, classSubjectId: schedule.classSubjectId },
+      select: { id: true },
+    });
+    if (existing) return existing.id;
+
+    let type = await this.prisma.assessmentType.findFirst({ where: { name: 'Examination' } });
+    if (!type) {
+      type = await this.prisma.assessmentType.create({
+        data: { name: 'Examination', weight: 100, description: 'Scheduled examination assessment' },
+      });
+    }
+
+    const gradingPolicyVersion = await this.prisma.gradingPolicyVersion.findFirst({
+      where: { academicYearId: examination.academicYearId, gradeLevelId: schedule.classSubject.class.gradeLevelId },
+      orderBy: { version: 'desc' },
+    }) ?? await this.prisma.gradingPolicyVersion.findFirst({
+      where: { academicYearId: examination.academicYearId, gradeLevelId: null },
+      orderBy: { version: 'desc' },
+    });
+    if (!gradingPolicyVersion) throw new BadRequestException('A grading policy must be configured before recording examination marks');
+    const weights = typeof gradingPolicyVersion.assessmentWeights === 'object' && gradingPolicyVersion.assessmentWeights !== null && !Array.isArray(gradingPolicyVersion.assessmentWeights)
+      ? gradingPolicyVersion.assessmentWeights as Prisma.JsonObject
+      : {};
+    const configuredWeight = weights[examination.type.toLowerCase()];
+    if (typeof configuredWeight !== 'number') {
+      throw new BadRequestException(`The grading policy has no weight configured for ${examination.type.toLowerCase()}`);
+    }
+    if (schedule.weight !== null && schedule.weight !== undefined && schedule.weight !== configuredWeight) {
+      throw new BadRequestException('Exam schedule weight must match the selected grading policy version');
+    }
+
+    const assessment = await this.prisma.assessment.create({
+      data: {
+        name,
+        typeId: type.id,
+        classSubjectId: schedule.classSubjectId,
+        subjectId: schedule.subjectId,
+        date: schedule.date,
+        maxScore: schedule.maxMark,
+        weight: configuredWeight,
+        gradingPolicyVersionId: gradingPolicyVersion.id,
+        createdById: examination.createdById,
+        description: `Assessment record for examination ${examination.code}`,
+      },
+      select: { id: true },
+    });
+    return assessment.id;
   }
 
   /**
@@ -1044,7 +1099,7 @@ export class ExaminationService {
     examinationId: string;
     scheduleId: string;
     studentId: string;
-    score: number;
+    score?: number;
     status: MarkEntryStatus;
     teacherId: string;
     feedback?: string;
@@ -1058,10 +1113,8 @@ export class ExaminationService {
     }
 
     // Validate teacher scope - teacher must be assigned to this class subject
-    await this.validateTeacherScope(data.teacherId, schedule.classSubjectId);
+    const teacherId = await this.validateTeacherScope(data.teacherId, schedule.classSubjectId);
 
-    // Validate score against maximum mark
-    this.validateScore(data.score, schedule.maxMark);
 
     // Verify student exists and is enrolled in the class
     const student = await this.prisma.student.findUnique({
@@ -1082,61 +1135,44 @@ export class ExaminationService {
     if (!attendance) {
       throw new BadRequestException('Student attendance must be recorded before entering marks');
     }
+    if (attendance.status !== data.status) throw new BadRequestException('Mark status must match recorded examination attendance');
 
     // Check if student was absent or exempt
-    if (attendance.status === MarkEntryStatus.ABSENT) {
-      throw new BadRequestException('Cannot enter marks for absent student');
+    if (attendance.status !== MarkEntryStatus.PRESENT) {
+      return { recorded: false, status: attendance.status, message: 'No numeric mark was recorded for this attendance status' };
     }
-    if (attendance.status === MarkEntryStatus.EXEMPT) {
-      throw new BadRequestException('Cannot enter marks for exempt student');
+    if (typeof data.score !== 'number') throw new BadRequestException('A numeric score is required for a present student');
+    this.validateScore(data.score, schedule.maxMark);
+
+    const assessmentId = await this.getOrCreateScheduleAssessment(schedule, examination);
+    const existingMark = await this.prisma.grade.findUnique({
+      where: { studentId_assessmentId: { studentId: data.studentId, assessmentId } },
+    });
+    if (existingMark && existingMark.markStatus !== MarkStatus.DRAFT && existingMark.markStatus !== MarkStatus.RETURNED) {
+      throw new ConflictException('Submitted marks cannot be changed until they are returned for correction');
     }
 
-    // Check if marks already exist
-    const existingMark = await this.prisma.grade.findFirst({
-      where: {
-        studentId: data.studentId,
-        assessment: {
-          // We need to link grades to exam schedules, let's create a relation
-        },
-      },
-    });
-
-    // For now, we'll use a custom approach - create a Grade record linked to the exam schedule
-    // We need to check if there's an assessment for this exam schedule
-    // First, let's see if we have a Grade model that can be linked to ExamSchedule
-
-    // For examinations, we'll create marks using the Grade model with a reference to exam schedule
-    // We need to add a relation or use a custom field
-
-    // Let's create a mark entry record
-    const markEntry = await this.prisma.grade.create({
-      data: {
-        studentId: data.studentId,
-        // We'll store exam schedule info in the assessment relation
-        // For now, we need to check how to link grades to exam schedules
-        // Since Grade model has assessmentId and classSubjectId, we can create a temporary assessment
-        // Or we can add a direct relation to ExamSchedule in Grade model
-        assessmentId: `exam-${data.scheduleId}`, // This won't work with current schema
-        classSubjectId: schedule.classSubjectId,
-        score: data.score,
-        gradedById: data.teacherId,
-        gradedAt: new Date(),
-        feedback: data.feedback,
-        isPublished: !data.isDraft,
-      },
-    });
+    const nextStatus = data.isDraft === false ? MarkStatus.SUBMITTED : MarkStatus.DRAFT;
+    const markEntry = existingMark
+      ? await this.prisma.grade.update({
+          where: { id: existingMark.id },
+          data: { score: data.score, gradedById: teacherId, gradedAt: new Date(), feedback: data.feedback, markStatus: nextStatus, isPublished: false },
+        })
+      : await this.prisma.grade.create({
+          data: { studentId: data.studentId, assessmentId, classSubjectId: schedule.classSubjectId, score: data.score, gradedById: teacherId, gradedAt: new Date(), feedback: data.feedback, markStatus: nextStatus, isPublished: false },
+        });
 
     // Record mark history
     await this.recordMarkChange({
       examinationId: data.examinationId,
       studentId: data.studentId,
       scheduleId: data.scheduleId,
-      previousScore: undefined,
-      previousStatus: undefined,
+      previousScore: existingMark?.score,
+      previousStatus: existingMark?.markStatus,
       newScore: data.score,
-      newStatus: data.status,
+      newStatus: nextStatus,
       changedById: data.teacherId,
-      reason: data.isDraft ? 'Draft mark entry' : 'Mark submitted',
+      reason: existingMark ? 'Mark draft updated' : 'Mark draft entered',
     });
 
     return markEntry;
@@ -1150,7 +1186,7 @@ export class ExaminationService {
     scheduleId: string;
     marks: Array<{
       studentId: string;
-      score: number;
+      score?: number;
       status: MarkEntryStatus;
       feedback?: string;
       isDraft?: boolean;
@@ -1163,91 +1199,50 @@ export class ExaminationService {
       throw new NotFoundException('Exam schedule not found');
     }
 
-    // Validate teacher scope
-    await this.validateTeacherScope(data.teacherId, schedule.classSubjectId);
-
-    // Verify all students and validate scores
+    const teacherId = await this.validateTeacherScope(data.teacherId, schedule.classSubjectId);
+    if (new Set(data.marks.map((mark) => mark.studentId)).size !== data.marks.length) {
+      throw new BadRequestException('A student can appear only once in a bulk mark submission');
+    }
+    const assessmentId = await this.getOrCreateScheduleAssessment(schedule, examination);
+    const prepared: Array<{
+      mark: (typeof data.marks)[number];
+      existing: { id: string; score: number; markStatus: MarkStatus } | null;
+    }> = [];
     for (const mark of data.marks) {
-      this.validateScore(mark.score, schedule.maxMark);
-
-      const student = await this.prisma.student.findUnique({
-        where: { id: mark.studentId },
-        select: { id: true, classId: true },
-      });
+      const student = await this.prisma.student.findUnique({ where: { id: mark.studentId }, select: { id: true, classId: true } });
       if (!student || student.classId !== schedule.classSubject.classId) {
         throw new BadRequestException(`Student ${mark.studentId} is not enrolled in this class`);
       }
-    }
-
-    // Bulk create marks
-    const results = await this.prisma.$transaction(async (tx) => {
-      const created = [];
-      for (const mark of data.marks) {
-        // Check if mark already exists
-        const existing = await tx.grade.findFirst({
-          where: {
-            studentId: mark.studentId,
-            classSubjectId: schedule.classSubjectId,
-            // We need a way to identify exam marks vs regular assessments
-          },
-        });
-
-        let grade;
-        if (existing) {
-          grade = await tx.grade.update({
-            where: { id: existing.id },
-            data: {
-              score: mark.score,
-              gradedById: data.teacherId,
-              gradedAt: new Date(),
-              feedback: mark.feedback,
-              isPublished: !mark.isDraft,
-            },
-          });
-
-          // Record history for update
-          await this.recordMarkChange({
-            examinationId: data.examinationId,
-            studentId: mark.studentId,
-            scheduleId: data.scheduleId,
-            previousScore: existing.score,
-            previousStatus: MarkEntryStatus.PRESENT,
-            newScore: mark.score,
-            newStatus: mark.status,
-            changedById: data.teacherId,
-            reason: mark.isDraft ? 'Draft mark updated' : 'Mark submitted',
-          });
-        } else {
-          grade = await tx.grade.create({
-            data: {
-              studentId: mark.studentId,
-              classSubjectId: schedule.classSubjectId,
-              // We need an assessmentId, create a virtual one for exams
-              assessmentId: `exam-${schedule.id}`,
-              score: mark.score,
-              gradedById: data.teacherId,
-              gradedAt: new Date(),
-              feedback: mark.feedback,
-              isPublished: !mark.isDraft,
-            },
-          });
-
-          // Record history for new entry
-          await this.recordMarkChange({
-            examinationId: data.examinationId,
-            studentId: mark.studentId,
-            scheduleId: data.scheduleId,
-            previousScore: undefined,
-            previousStatus: undefined,
-            newScore: mark.score,
-            newStatus: mark.status,
-            changedById: data.teacherId,
-            reason: mark.isDraft ? 'Draft mark entry' : 'Mark submitted',
-          });
-        }
-        created.push(grade);
+      const attendance = await this.prisma.examAttendance.findUnique({ where: { scheduleId_studentId: { scheduleId: data.scheduleId, studentId: mark.studentId } } });
+      if (!attendance || attendance.status !== mark.status) {
+        throw new BadRequestException(`Valid matching examination attendance is required for student ${mark.studentId}`);
       }
-      return created;
+      if (mark.status === MarkEntryStatus.PRESENT) {
+        if (typeof mark.score !== 'number') throw new BadRequestException(`A numeric score is required for student ${mark.studentId}`);
+        this.validateScore(mark.score, schedule.maxMark);
+      }
+      const existing = await this.prisma.grade.findUnique({ where: { studentId_assessmentId: { studentId: mark.studentId, assessmentId } } });
+      if (existing && existing.markStatus !== MarkStatus.DRAFT && existing.markStatus !== MarkStatus.RETURNED) {
+        throw new ConflictException(`Submitted mark for student ${mark.studentId} cannot be changed`);
+      }
+      prepared.push({ mark, existing });
+    }
+    const results = await this.prisma.$transaction(async (tx) => {
+      const saved = [];
+      for (const { mark, existing } of prepared) {
+        if (mark.status !== MarkEntryStatus.PRESENT) {
+          if (existing) throw new BadRequestException('An existing mark must be returned before attendance exception status is applied');
+          continue;
+        }
+        const markStatus = mark.isDraft === false ? MarkStatus.SUBMITTED : MarkStatus.DRAFT;
+        const score = mark.score as number;
+        const grade = existing
+          ? await tx.grade.update({ where: { id: existing.id }, data: { score, gradedById: teacherId, gradedAt: new Date(), feedback: mark.feedback, markStatus, isPublished: false } })
+          : await tx.grade.create({ data: { studentId: mark.studentId, assessmentId, classSubjectId: schedule.classSubjectId, score, gradedById: teacherId, gradedAt: new Date(), feedback: mark.feedback, markStatus, isPublished: false } });
+        await tx.markHistory.create({ data: { examinationId: data.examinationId, studentId: mark.studentId, scheduleId: data.scheduleId, previousScore: existing?.score, previousStatus: existing?.markStatus, newScore: score, newStatus: markStatus, changedById: data.teacherId, reason: existing ? 'Bulk mark updated' : 'Bulk mark entered' } });
+        saved.push(grade);
+      }
+      return saved;
     });
 
     return { count: results.length };
@@ -1262,6 +1257,9 @@ export class ExaminationService {
     skip?: number;
     take?: number;
     studentId?: string;
+    status?: MarkStatus;
+    requesterId?: string;
+    requesterRole?: UserRole;
   }) {
     const schedule = await this.prisma.examSchedule.findUnique({
       where: { id: params.scheduleId },
@@ -1274,14 +1272,17 @@ export class ExaminationService {
     if (schedule.examinationId !== params.examinationId) {
       throw new BadRequestException('Schedule does not belong to this examination');
     }
+    if (params.requesterRole === UserRole.TEACHER) {
+      if (!params.requesterId) throw new ForbiddenException('Authenticated teacher identity is required');
+      await this.validateTeacherScope(params.requesterId, schedule.classSubjectId);
+    }
 
-    const where: any = {
-      classSubjectId: schedule.classSubjectId,
-      // Filter by virtual assessment ID for exams
-      assessmentId: `exam-${schedule.id}`,
-    };
+    const assessment = await this.prisma.assessment.findFirst({ where: { name: `[EXAM SCHEDULE] ${schedule.id}`, classSubjectId: schedule.classSubjectId }, select: { id: true } });
+    if (!assessment) return { data: [], total: 0, page: Math.floor((params.skip ?? 0) / (params.take ?? 50)) + 1, limit: params.take ?? 50 };
+    const where: Prisma.GradeWhereInput = { assessmentId: assessment.id };
 
     if (params.studentId) where.studentId = params.studentId;
+    if (params.status) where.markStatus = params.status;
 
     const [marks, total] = await Promise.all([
       this.prisma.grade.findMany({
@@ -1290,14 +1291,16 @@ export class ExaminationService {
         take: params.take ?? 50,
         orderBy: { createdAt: 'desc' },
         include: {
+          assessment: { select: { name: true } },
           student: { select: { id: true, studentId: true, user: { select: { firstName: true, lastName: true } } } },
           gradedBy: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
         },
       }),
       this.prisma.grade.count({ where }),
     ]);
-
-    return { data: marks, total, page: Math.floor((params.skip ?? 0) / (params.take ?? 50)) + 1, limit: params.take ?? 50 };
+    const attendance = await this.prisma.examAttendance.findMany({ where: { scheduleId: schedule.id, studentId: { in: marks.map((mark) => mark.studentId) } }, select: { studentId: true, status: true } });
+    const attendanceByStudent = new Map(attendance.map((record) => [record.studentId, record.status]));
+    return { data: marks.map((mark) => ({ ...mark, status: attendanceByStudent.get(mark.studentId) })), total, page: Math.floor((params.skip ?? 0) / (params.take ?? 50)) + 1, limit: params.take ?? 50 };
   }
 
   /**
@@ -1323,17 +1326,14 @@ export class ExaminationService {
 
     const progress = await Promise.all(
       examination.schedules.map(async (schedule) => {
+        const assessment = await this.prisma.assessment.findFirst({ where: { name: `[EXAM SCHEDULE] ${schedule.id}`, classSubjectId: schedule.classSubjectId }, select: { id: true } });
         const totalStudents = await this.prisma.student.count({
           where: { classId: schedule.classSubject.classId, status: 'ACTIVE' },
         });
 
-        const marksEntered = await this.prisma.grade.count({
-          where: { classSubjectId: schedule.classSubjectId, assessmentId: `exam-${schedule.id}` },
-        });
+        const marksEntered = assessment ? await this.prisma.grade.count({ where: { assessmentId: assessment.id } }) : 0;
 
-        const marksPublished = await this.prisma.grade.count({
-          where: { classSubjectId: schedule.classSubjectId, assessmentId: `exam-${schedule.id}`, isPublished: true },
-        });
+        const marksPublished = assessment ? await this.prisma.grade.count({ where: { assessmentId: assessment.id, isPublished: true } }) : 0;
 
         return {
           schedule: { id: schedule.id, subject: schedule.classSubject.subject.name, class: schedule.classSubject.class.name },
@@ -1367,43 +1367,18 @@ export class ExaminationService {
       throw new NotFoundException('Exam schedule not found');
     }
 
-    // Validate teacher scope
-    await this.validateTeacherScope(data.teacherId, schedule.classSubjectId);
-
-    // Check if teacher is trying to approve their own marks
+    const teacherId = await this.validateTeacherScope(data.teacherId, schedule.classSubjectId);
+    const assessmentId = await this.getOrCreateScheduleAssessment(schedule, examination);
     const existingMarks = await this.prisma.grade.findMany({
-      where: {
-        classSubjectId: schedule.classSubjectId,
-        assessmentId: `exam-${schedule.id}`,
-        gradedById: data.teacherId,
-      },
+      where: { assessmentId, gradedById: teacherId, markStatus: { in: [MarkStatus.DRAFT, MarkStatus.RETURNED] } },
     });
-
-    // Update marks status to SUBMITTED
-    await this.prisma.grade.updateMany({
-      where: {
-        classSubjectId: schedule.classSubjectId,
-        assessmentId: `exam-${schedule.id}`,
-        gradedById: data.teacherId,
-      },
-      data: {
-        // We need a status field on Grade model - let's check if it exists
-        // For now, we'll use a custom approach
-        isPublished: false, // Submitted but not published
-      },
+    if (existingMarks.length === 0) throw new BadRequestException('There are no draft or returned marks to submit');
+    await this.prisma.$transaction(async (tx) => {
+      for (const mark of existingMarks) {
+        await tx.grade.update({ where: { id: mark.id }, data: { markStatus: MarkStatus.SUBMITTED, isPublished: false } });
+        await tx.markHistory.create({ data: { examinationId: data.examinationId, studentId: mark.studentId, scheduleId: data.scheduleId, previousScore: mark.score, newScore: mark.score, previousStatus: mark.markStatus, newStatus: MarkStatus.SUBMITTED, changedById: data.teacherId, reason: 'Submitted for review' } });
+      }
     });
-
-    // Record history
-    await this.recordMarkChange({
-      examinationId: data.examinationId,
-      studentId: '', // Will be filled per record
-      scheduleId: data.scheduleId,
-      previousStatus: MarkEntryStatus.PRESENT,
-      newStatus: MarkStatus.SUBMITTED,
-      changedById: data.teacherId,
-      reason: 'Marks submitted for review',
-    });
-
     return { message: 'Marks submitted for review', count: existingMarks.length };
   }
 
@@ -1430,80 +1405,65 @@ export class ExaminationService {
     if (!schedule || schedule.examinationId !== data.examinationId) {
       throw new NotFoundException('Exam schedule not found');
     }
-
-    // PREVENT SELF-APPROVAL: Check if reviewer is the same as the teacher who entered marks
+    const assessment = await this.prisma.assessment.findFirst({ where: { name: `[EXAM SCHEDULE] ${schedule.id}`, classSubjectId: schedule.classSubjectId }, select: { id: true } });
+    if (!assessment) throw new NotFoundException('No marks are available for review');
+    // A teacher may not approve their own marks, even when another mark in the batch belongs to someone else.
     const marksToReview = await this.prisma.grade.findMany({
       where: {
-        classSubjectId: schedule.classSubjectId,
-        assessmentId: `exam-${schedule.id}`,
+        assessmentId: assessment.id,
+        markStatus: MarkStatus.SUBMITTED,
         ...(data.studentId ? { studentId: data.studentId } : {}),
       },
-      include: { gradedBy: true },
+      include: { gradedBy: { include: { user: true } } },
     });
+    if (marksToReview.length === 0) throw new BadRequestException('No submitted marks match this review request');
 
-    // Check if any mark was entered by the reviewer
-    const selfEnteredMarks = marksToReview.filter((m) => m.gradedById === data.reviewerId);
+    const selfEnteredMarks = marksToReview.filter((m) => m.gradedBy?.userId === data.reviewerId);
     if (selfEnteredMarks.length > 0) {
       throw new ForbiddenException('You cannot review/approve marks that you entered yourself');
     }
 
     if (data.action === 'APPROVE') {
-      // Approve marks - set isPublished to true
-      await this.prisma.grade.updateMany({
-        where: {
-          classSubjectId: schedule.classSubjectId,
-          assessmentId: `exam-${schedule.id}`,
-          ...(data.studentId ? { studentId: data.studentId } : {}),
-        },
-        data: {
-          isPublished: true,
-        },
+      await this.prisma.$transaction(async (tx) => {
+        for (const mark of marksToReview) {
+          await tx.grade.update({ where: { id: mark.id }, data: { markStatus: MarkStatus.APPROVED, isPublished: false } });
+          await tx.markHistory.create({ data: { examinationId: data.examinationId, studentId: mark.studentId, scheduleId: data.scheduleId, previousScore: mark.score, newScore: mark.score, previousStatus: MarkStatus.SUBMITTED, newStatus: MarkStatus.APPROVED, changedById: data.reviewerId, reason: data.reason || 'Marks approved' } });
+        }
       });
-
-      // Record history for each approved mark
-      for (const mark of marksToReview) {
-        await this.recordMarkChange({
-          examinationId: data.examinationId,
-          studentId: mark.studentId,
-          scheduleId: data.scheduleId,
-          previousScore: mark.score,
-          newScore: mark.score,
-          previousStatus: MarkStatus.SUBMITTED,
-          newStatus: MarkStatus.APPROVED,
-          changedById: data.reviewerId,
-          reason: data.reason || 'Marks approved',
-        });
-      }
     } else {
       // RETURN - send back to teacher for correction
-      await this.prisma.grade.updateMany({
-        where: {
-          classSubjectId: schedule.classSubjectId,
-          assessmentId: `exam-${schedule.id}`,
-          ...(data.studentId ? { studentId: data.studentId } : {}),
-        },
-        data: {
-          isPublished: false,
-        },
+      if (!data.reason?.trim()) throw new BadRequestException('A reason is required when returning marks');
+      await this.prisma.$transaction(async (tx) => {
+        for (const mark of marksToReview) {
+          await tx.grade.update({ where: { id: mark.id }, data: { markStatus: MarkStatus.RETURNED, isPublished: false } });
+          await tx.markHistory.create({ data: { examinationId: data.examinationId, studentId: mark.studentId, scheduleId: data.scheduleId, previousScore: mark.score, newScore: mark.score, previousStatus: MarkStatus.SUBMITTED, newStatus: MarkStatus.RETURNED, changedById: data.reviewerId, reason: data.reason } });
+        }
       });
-
-      // Record history
-      for (const mark of marksToReview) {
-        await this.recordMarkChange({
-          examinationId: data.examinationId,
-          studentId: mark.studentId,
-          scheduleId: data.scheduleId,
-          previousScore: mark.score,
-          newScore: mark.score,
-          previousStatus: MarkStatus.SUBMITTED,
-          newStatus: MarkStatus.RETURNED,
-          changedById: data.reviewerId,
-          reason: data.reason || 'Marks returned for correction',
-        });
-      }
     }
 
     return { message: `Marks ${data.action.toLowerCase()}d`, count: marksToReview.length };
+  }
+
+  async publishMarks(data: { examinationId: string; scheduleId: string; publisherId: string }) {
+    const schedule = await this.prisma.examSchedule.findUnique({ where: { id: data.scheduleId } });
+    if (!schedule || schedule.examinationId !== data.examinationId) throw new NotFoundException('Exam schedule not found');
+    const assessment = await this.prisma.assessment.findFirst({ where: { name: `[EXAM SCHEDULE] ${schedule.id}`, classSubjectId: schedule.classSubjectId }, select: { id: true } });
+    if (!assessment) throw new NotFoundException('No approved marks are available to publish');
+    const approvedMarks = await this.prisma.grade.findMany({
+      where: { assessmentId: assessment.id, markStatus: MarkStatus.APPROVED, isPublished: false },
+      include: { gradedBy: true },
+    });
+    if (approvedMarks.length === 0) throw new BadRequestException('There are no approved marks awaiting publication');
+    if (approvedMarks.some((mark) => mark.gradedBy?.userId === data.publisherId)) {
+      throw new ForbiddenException('A teacher cannot publish marks they entered');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      for (const mark of approvedMarks) {
+        await tx.grade.update({ where: { id: mark.id }, data: { markStatus: MarkStatus.PUBLISHED, isPublished: true } });
+        await tx.markHistory.create({ data: { examinationId: data.examinationId, studentId: mark.studentId, scheduleId: data.scheduleId, previousScore: mark.score, newScore: mark.score, previousStatus: MarkStatus.APPROVED, newStatus: MarkStatus.PUBLISHED, changedById: data.publisherId, reason: 'Approved marks published' } });
+      }
+    });
+    return { message: 'Approved marks published', count: approvedMarks.length };
   }
 
   /**
@@ -1512,16 +1472,20 @@ export class ExaminationService {
   async getReviewerQueue(params: {
     examinationId?: string;
     teacherId?: string; // Teacher who entered marks
+    status?: 'pending' | 'reviewed';
     skip?: number;
     take?: number;
   }) {
-    const where: any = {
-      assessmentId: { startsWith: 'exam-' },
-      isPublished: false,
+    const where: Prisma.GradeWhereInput = {
+      markStatus: params.status === 'reviewed'
+        ? { in: [MarkStatus.APPROVED, MarkStatus.PUBLISHED, MarkStatus.RETURNED] }
+        : MarkStatus.SUBMITTED,
     };
 
     if (params.teacherId) {
-      where.gradedById = params.teacherId;
+      const teacher = await this.prisma.teacher.findUnique({ where: { userId: params.teacherId }, select: { id: true } });
+      if (!teacher) return { data: [], total: 0, page: Math.floor((params.skip ?? 0) / (params.take ?? 20)) + 1, limit: params.take ?? 20 };
+      where.gradedById = teacher.id;
     }
 
     if (params.examinationId) {
@@ -1530,8 +1494,12 @@ export class ExaminationService {
         where: { examinationId: params.examinationId },
         select: { id: true },
       });
-      const scheduleIds = schedules.map((s) => `exam-${s.id}`);
-      where.assessmentId = { in: scheduleIds };
+      const scheduleNames = schedules.map((s) => `[EXAM SCHEDULE] ${s.id}`);
+      const assessments = await this.prisma.assessment.findMany({ where: { name: { in: scheduleNames } }, select: { id: true } });
+      where.assessmentId = { in: assessments.map((assessment) => assessment.id) };
+    } else {
+      const assessments = await this.prisma.assessment.findMany({ where: { name: { startsWith: '[EXAM SCHEDULE] ' } }, select: { id: true } });
+      where.assessmentId = { in: assessments.map((assessment) => assessment.id) };
     }
 
     const [marks, total] = await Promise.all([
@@ -1541,6 +1509,7 @@ export class ExaminationService {
         take: params.take ?? 20,
         orderBy: { createdAt: 'asc' },
         include: {
+          assessment: { select: { name: true } },
           student: { select: { id: true, studentId: true, user: { select: { firstName: true, lastName: true } } } },
           classSubject: {
             include: {
@@ -1554,8 +1523,18 @@ export class ExaminationService {
       }),
       this.prisma.grade.count({ where }),
     ]);
-
-    return { data: marks, total, page: Math.floor((params.skip ?? 0) / (params.take ?? 20)) + 1, limit: params.take ?? 20 };
+    const scheduleIds = marks.map((mark) => mark.assessment.name.replace('[EXAM SCHEDULE] ', ''));
+    const schedules = await this.prisma.examSchedule.findMany({
+      where: { id: { in: scheduleIds } },
+      include: { examination: { select: { id: true, name: true, code: true } }, classSubject: { include: { subject: { select: { name: true } } } } },
+    });
+    const scheduleById = new Map(schedules.map((schedule) => [schedule.id, schedule]));
+    const data = marks.map((mark) => {
+      const scheduleId = mark.assessment.name.replace('[EXAM SCHEDULE] ', '');
+      const schedule = scheduleById.get(scheduleId);
+      return { ...mark, scheduleId, examinationId: schedule?.examinationId, examination: schedule?.examination, schedule: { id: scheduleId, subject: schedule?.classSubject.subject.name } };
+    });
+    return { data, total, page: Math.floor((params.skip ?? 0) / (params.take ?? 20)) + 1, limit: params.take ?? 20 };
   }
 
   // ============================================
@@ -1590,37 +1569,32 @@ export class ExaminationService {
       throw new NotFoundException('Exam schedule not found');
     }
 
+    const requester = await this.prisma.user.findUnique({ where: { id: data.requestedById }, select: { role: true } });
+    if (!requester) throw new NotFoundException('Correction requester not found');
+    if (requester.role === UserRole.TEACHER) await this.validateTeacherScope(data.requestedById, schedule.classSubjectId);
+
     // Validate score
     this.validateScore(data.newScore, schedule.maxMark);
 
-    // Get existing mark
-    const existingMark = await this.prisma.grade.findFirst({
-      where: {
-        studentId: data.studentId,
-        classSubjectId: schedule.classSubjectId,
-        assessmentId: `exam-${schedule.id}`,
-      },
-    });
+    const assessment = await this.prisma.assessment.findFirst({ where: { name: `[EXAM SCHEDULE] ${schedule.id}`, classSubjectId: schedule.classSubjectId }, select: { id: true } });
+    if (!assessment) throw new NotFoundException('Mark not found');
+    const existingMark = await this.prisma.grade.findUnique({ where: { studentId_assessmentId: { studentId: data.studentId, assessmentId: assessment.id } } });
 
     if (!existingMark) {
       throw new NotFoundException('Mark not found');
     }
 
-    if (!existingMark.isPublished) {
+    const correctableStatuses: MarkStatus[] = [MarkStatus.APPROVED, MarkStatus.PUBLISHED];
+    if (!existingMark.isPublished || !correctableStatuses.includes(existingMark.markStatus)) {
       throw new BadRequestException('Cannot request correction for unpublished marks');
     }
+    if (typeof data.reason !== 'string' || !data.reason.trim()) throw new BadRequestException('Correction reason is required');
 
-    // Create correction request (using MarkHistory with reason)
-    await this.recordMarkChange({
-      examinationId: data.examinationId,
-      studentId: data.studentId,
-      scheduleId: data.scheduleId,
-      previousScore: existingMark.score,
-      newScore: data.newScore,
-      previousStatus: MarkStatus.APPROVED,
-      newStatus: MarkStatus.CORRECTED,
-      changedById: data.requestedById,
-      reason: `Correction requested: ${data.reason}`,
+    await this.prisma.$transaction(async (tx) => {
+      await tx.grade.update({ where: { id: existingMark.id }, data: { markStatus: MarkStatus.CORRECTED } });
+      await tx.markHistory.create({
+        data: { examinationId: data.examinationId, studentId: data.studentId, scheduleId: data.scheduleId, previousScore: existingMark.score, newScore: data.newScore, previousStatus: existingMark.markStatus, newStatus: MarkStatus.CORRECTED, changedById: data.requestedById, reason: `Correction requested: ${data.reason}` },
+      });
     });
 
     return { message: 'Correction request submitted', previousScore: existingMark.score, newScore: data.newScore };
@@ -1650,49 +1624,26 @@ export class ExaminationService {
       throw new NotFoundException('Exam schedule not found');
     }
 
-    const existingMark = await this.prisma.grade.findFirst({
-      where: {
-        studentId: data.studentId,
-        classSubjectId: schedule.classSubjectId,
-        assessmentId: `exam-${schedule.id}`,
-      },
-    });
+    const assessment = await this.prisma.assessment.findFirst({ where: { name: `[EXAM SCHEDULE] ${schedule.id}`, classSubjectId: schedule.classSubjectId }, select: { id: true } });
+    if (!assessment) throw new NotFoundException('Mark not found');
+    const existingMark = await this.prisma.grade.findUnique({ where: { studentId_assessmentId: { studentId: data.studentId, assessmentId: assessment.id } }, include: { gradedBy: true } });
 
     if (!existingMark) {
       throw new NotFoundException('Mark not found');
     }
+    if (existingMark.gradedBy?.userId === data.processorId) throw new ForbiddenException('You cannot approve a correction to a mark you entered');
+    if (existingMark.markStatus !== MarkStatus.CORRECTED) throw new BadRequestException('There is no pending correction request for this mark');
+    this.validateScore(data.newScore, schedule.maxMark);
 
     if (data.action === 'APPROVE') {
-      // Update the mark
-      await this.prisma.grade.update({
-        where: { id: existingMark.id },
-        data: { score: data.newScore, gradedAt: new Date() },
-      });
-
-      // Record history
-      await this.recordMarkChange({
-        examinationId: data.examinationId,
-        studentId: data.studentId,
-        scheduleId: data.scheduleId,
-        previousScore: existingMark.score,
-        newScore: data.newScore,
-        previousStatus: MarkStatus.CORRECTED,
-        newStatus: MarkStatus.APPROVED,
-        changedById: data.processorId,
-        reason: `Correction approved: ${data.reason || 'No reason provided'}`,
+      await this.prisma.$transaction(async (tx) => {
+        await tx.grade.update({ where: { id: existingMark.id }, data: { score: data.newScore, gradedAt: new Date(), markStatus: MarkStatus.PUBLISHED, isPublished: true } });
+        await tx.markHistory.create({ data: { examinationId: data.examinationId, studentId: data.studentId, scheduleId: data.scheduleId, previousScore: existingMark.score, newScore: data.newScore, previousStatus: MarkStatus.CORRECTED, newStatus: MarkStatus.PUBLISHED, changedById: data.processorId, reason: `Correction approved: ${data.reason || 'No reason provided'}` } });
       });
     } else {
-      // REJECT - keep original score, just record the rejection
-      await this.recordMarkChange({
-        examinationId: data.examinationId,
-        studentId: data.studentId,
-        scheduleId: data.scheduleId,
-        previousScore: existingMark.score,
-        newScore: existingMark.score,
-        previousStatus: MarkStatus.CORRECTED,
-        newStatus: MarkStatus.APPROVED,
-        changedById: data.processorId,
-        reason: `Correction rejected: ${data.reason || 'No reason provided'}`,
+      await this.prisma.$transaction(async (tx) => {
+        await tx.grade.update({ where: { id: existingMark.id }, data: { markStatus: MarkStatus.PUBLISHED, isPublished: true } });
+        await tx.markHistory.create({ data: { examinationId: data.examinationId, studentId: data.studentId, scheduleId: data.scheduleId, previousScore: existingMark.score, newScore: existingMark.score, previousStatus: MarkStatus.CORRECTED, newStatus: MarkStatus.PUBLISHED, changedById: data.processorId, reason: `Correction rejected: ${data.reason || 'No reason provided'}` } });
       });
     }
 

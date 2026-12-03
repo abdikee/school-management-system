@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -10,6 +11,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 
@@ -152,7 +154,7 @@ export class GradesController {
   }
 
   @Get('assessments/:id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get assessment by ID with grades' })
   async getAssessmentById(@Param('id') id: string) {
     return this.gradesService.getAssessmentById(id);
@@ -272,7 +274,7 @@ export class GradesController {
   }
 
   @Get('grades/:id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get grade by ID' })
   async getGradeById(
     @Param('id') id: string,
@@ -349,7 +351,7 @@ export class GradesController {
   // ============================================
 
   @Post('report-cards/generate')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Generate report card for a student' })
@@ -357,12 +359,12 @@ export class GradesController {
     studentId: string;
     academicYearId: string;
     term: string;
-  }) {
-    return this.gradesService.generateReportCard(data);
+  }, @CurrentUser('id') userId: string) {
+    return this.gradesService.generateReportCard({ ...data, generatedById: userId });
   }
 
   @Post('report-cards')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD)
   @Permissions('marks.manage')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Save report card' })
@@ -376,7 +378,7 @@ export class GradesController {
   }
 
   @Get('report-cards')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get report cards with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -385,6 +387,8 @@ export class GradesController {
   @ApiQuery({ name: 'term', required: false, type: String })
   @ApiQuery({ name: 'status', required: false, type: String })
   async getReportCards(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') userRole: UserRole,
     @Query('skip') skip?: number,
     @Query('take') take?: number,
     @Query('studentId') studentId?: string,
@@ -399,11 +403,13 @@ export class GradesController {
       academicYearId,
       term,
       status,
+      userId,
+      userRole,
     });
   }
 
   @Get('report-cards/:id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.HOMEROOM_TEACHER)
   @ApiOperation({ summary: 'Get report card by ID' })
   async getReportCardById(
     @Param('id') id: string,
@@ -411,16 +417,32 @@ export class GradesController {
     @CurrentUser('role') role: UserRole,
   ) {
     await this.studentAccess.assertCanAccessReportCard(userId, role, id);
-    return this.gradesService.getReportCardById(id);
+    const reportCard = await this.gradesService.getReportCardById(id);
+    if ((role === UserRole.STUDENT || role === UserRole.PARENT) && reportCard.status !== 'PUBLISHED') {
+      throw new ForbiddenException('Report card is not yet published');
+    }
+    return reportCard;
   }
 
   @Put('report-cards/:id/publish')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.EXAM_COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR)
   @Permissions('results.approve')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Publish report card' })
-  async publishReportCard(@Param('id') id: string) {
-    return this.gradesService.publishReportCard(id);
+  async publishReportCard(@Param('id') id: string, @CurrentUser('id') userId: string) {
+    return this.gradesService.publishReportCard(id, userId);
+  }
+
+  @Patch('report-cards/:id/comments')
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER)
+  @ApiOperation({ summary: 'Set a report card teacher or principal comment before publication' })
+  async updateReportCardComment(
+    @Param('id') id: string,
+    @Body('comment') comment: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') userRole: UserRole,
+  ) {
+    return this.gradesService.updateReportCardComment(id, userId, userRole, comment);
   }
 
   // ============================================

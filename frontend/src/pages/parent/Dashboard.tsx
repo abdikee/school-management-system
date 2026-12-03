@@ -1,131 +1,51 @@
 import { useQuery } from "@tanstack/react-query";
-import { reportsApi } from "@/services/api";
+import { Link } from "react-router-dom";
+import { Award, Calendar, ClipboardList, DollarSign, FileText, RefreshCw, Users } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard, type StatCardProps } from "@/components/charts/Charts";
-import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
-import { Users, Award, Calendar, DollarSign, FileText, BookOpen, ClipboardList } from "lucide-react";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/Feedback";
 import { Button } from "@/components/ui/button";
-import { Link } from "react-router-dom";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { reportsApi } from "@/services/api";
 
 export function ParentDashboard() {
-  const { data: dashboard, isLoading } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["parent-dashboard"],
     queryFn: () => reportsApi.getParentDashboard(),
-    staleTime: 2 * 60 * 1000,
+    staleTime: 60_000,
   });
 
-  if (isLoading) {
-    return <LoadingState message="Loading dashboard..." />;
-  }
+  if (isLoading) return <LoadingState message="Loading family dashboard..." />;
+  if (error || !data) return <ErrorState message="Could not load your verified children." onRetry={() => void refetch()} />;
 
-  const childrenCount = dashboard?.children?.length || 0;
-
+  const children = data.children ?? [];
+  const avgAttendance = children.length ? Math.round(children.reduce((sum, child) => sum + child.attendance.rate, 0) / children.length) : 0;
+  const avgPublishedResult = children.length ? Math.round(children.reduce((sum, child) => sum + (child.grades?.overall ?? 0), 0) / children.length) : 0;
+  const pendingInvoices = children.reduce((sum, child) => sum + (child.fees?.pendingInvoices ?? 0), 0);
   const stats: StatCardProps[] = [
-    {
-      title: "Linked Children",
-      value: childrenCount,
-      icon: <Users className="h-6 w-6" />,
-      color: "green",
-    },
-    {
-      title: "Avg Attendance",
-      value: dashboard?.children?.length > 0
-        ? `${Math.round(dashboard.children.reduce((sum: number, c: any) => sum + c.attendance.rate, 0) / dashboard.children.length)}%`
-        : "0%",
-      icon: <Award className="h-6 w-6" />,
-      color: "blue",
-    },
-    {
-      title: "Avg Grade",
-      value: dashboard?.children?.length > 0
-        ? `${Math.round(dashboard.children.reduce((sum: number, c: any) => sum + c.grades.overall, 0) / dashboard.children.length)}%`
-        : "0%",
-      icon: <ClipboardList className="h-6 w-6" />,
-      color: "violet",
-    },
+    { title: "Verified children", value: children.length, icon: <Users className="h-6 w-6" />, color: "green" },
+    { title: "Average attendance", value: `${avgAttendance}%`, icon: <Calendar className="h-6 w-6" />, color: "blue" },
+    { title: "Average published result", value: `${avgPublishedResult}%`, icon: <Award className="h-6 w-6" />, color: "violet" },
+    { title: "Children with pending invoices", value: pendingInvoices, icon: <DollarSign className="h-6 w-6" />, color: "amber" },
   ];
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Parent Dashboard"
-        description="Overview of your children's academic progress"
-      />
-
-      <div className="grid gap-4 md:grid-cols-3">
-        {stats.map((stat, index) => (
-          <StatCard key={index} {...stat} />
-        ))}
-      </div>
-
-      {dashboard?.children && dashboard.children.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {dashboard.children.map((child: any, index: number) => (
-            <Link key={child.id || index} to={`/parent/children/${child.studentId || child.id}`} className="block">
-              <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-4 hover:border-green-300 dark:hover:border-green-600 transition-colors">
-                <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-                    <span className="text-green-700 dark:text-green-300 font-medium text-lg">
-                      {child.student?.firstName?.[0] || "S"}{child.student?.lastName?.[0] || "T"}
-                    </span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-gray-900 dark:text-white truncate">
-                      {child.student?.firstName} {child.student?.lastName}
-                    </p>
-                    <p className="text-sm text-gray-500">{child.class?.name || "No class assigned"}</p>
-                  </div>
-                </div>
-                <div className="mt-4 grid grid-cols-3 gap-4 text-center">
-                  <div>
-                    <p className="text-2xl font-bold text-green-600">{child.attendance.rate}%</p>
-                    <p className="text-xs text-gray-500">Attendance</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold text-blue-600">{child.grades.overall}%</p>
-                    <p className="text-xs text-gray-500">Avg Grade</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold text-amber-600">{child.fees.pendingInvoices}</p>
-                    <p className="text-xs text-gray-500">Pending Fees</p>
-                  </div>
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Link to="/parent/children">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <Users className="h-8 w-8 text-green-600" />
-            <span className="font-medium">My Children</span>
-            <span className="text-sm text-gray-500">View all children</span>
-          </Button>
-        </Link>
-        <Link to="/parent/attendance">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <Calendar className="h-8 w-8 text-blue-600" />
-            <span className="font-medium">Attendance</span>
-            <span className="text-sm text-gray-500">View records</span>
-          </Button>
-        </Link>
-        <Link to="/parent/results">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <Award className="h-8 w-8 text-amber-600" />
-            <span className="font-medium">Results</span>
-            <span className="text-sm text-gray-500">Academic performance</span>
-          </Button>
-        </Link>
-        <Link to="/parent/fees">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <DollarSign className="h-8 w-8 text-violet-600" />
-            <span className="font-medium">Fees</span>
-            <span className="text-sm text-gray-500">Payments & balance</span>
-          </Button>
-        </Link>
-      </div>
+      <PageHeader title="Parent Dashboard" description="Attendance, published results, assignments, examinations, and fees for your verified children" action={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}><RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />Refresh</Button>} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map((stat) => <StatCard key={stat.title} {...stat} />)}</div>
+      {children.length ? <div className="grid gap-4 lg:grid-cols-2">{children.map((child) => (
+        <Card key={child.student.id}>
+          <CardHeader><CardTitle>{child.student.firstName} {child.student.lastName}</CardTitle><p className="text-sm text-muted-foreground">{child.student.studentId} · {child.student.gradeLevel?.name ?? "Grade not assigned"} · {child.student.class?.name ?? "Class not assigned"}</p></CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid grid-cols-3 gap-3 text-center"><div><p className="text-2xl font-semibold">{child.attendance.rate}%</p><p className="text-xs text-muted-foreground">Attendance</p></div><div><p className="text-2xl font-semibold">{child.grades?.overall ?? "—"}</p><p className="text-xs text-muted-foreground">Published result</p></div><div><p className="text-2xl font-semibold">{child.fees?.pendingInvoices ?? 0}</p><p className="text-xs text-muted-foreground">Pending invoices</p></div></div>
+            <div className="grid gap-2 sm:grid-cols-2"><Button variant="outline" asChild><Link to={`/parent/children/${child.student.id}`}><Users className="mr-2 h-4 w-4" />Child details</Link></Button><Button variant="outline" asChild><Link to={`/parent/report-cards?studentId=${child.student.id}`}><FileText className="mr-2 h-4 w-4" />Report cards</Link></Button></div>
+            <section><h3 className="mb-2 font-medium">Upcoming examinations</h3>{child.examSchedules.length ? <ul className="divide-y">{child.examSchedules.slice(0, 3).map((exam) => <li key={exam.id} className="flex justify-between gap-3 py-2 text-sm"><span>{exam.examination.name} · {exam.subject.name}</span><time dateTime={exam.date}>{new Date(exam.date).toLocaleDateString()}</time></li>)}</ul> : <p className="text-sm text-muted-foreground">No published examination schedules.</p>}</section>
+            <section><h3 className="mb-2 font-medium">Assignments due soon</h3>{child.assignments.length ? <ul className="divide-y">{child.assignments.slice(0, 3).map((assignment) => <li key={assignment.id} className="flex justify-between gap-3 py-2 text-sm"><span>{assignment.title} · {assignment.classSubject.subject.name}</span><time dateTime={assignment.dueAt}>{new Date(assignment.dueAt).toLocaleDateString()}</time></li>)}</ul> : <p className="text-sm text-muted-foreground">No upcoming assignments.</p>}</section>
+          </CardContent>
+        </Card>
+      ))}</div> : <EmptyState title="No verified children linked" description="Children appear here after the school verifies the parent relationship." illustration="users" />}
+      <Card><CardHeader><CardTitle>School announcements</CardTitle></CardHeader><CardContent>{data.announcements?.length ? <ul className="divide-y">{data.announcements.map((announcement) => <li key={announcement.id} className="py-3"><p className="font-medium">{announcement.title}</p><p className="mt-1 text-sm text-muted-foreground">{announcement.body}</p></li>)}</ul> : <EmptyState title="No announcements" description="Published messages for parents will appear here." illustration="inbox" />}</CardContent></Card>
+      {data.unreadNotifications > 0 && <p className="text-sm text-muted-foreground">{data.unreadNotifications} unread notification{data.unreadNotifications === 1 ? "" : "s"}. <Link className="text-primary underline" to="/parent/communication">Open inbox</Link></p>}
     </div>
   );
 }

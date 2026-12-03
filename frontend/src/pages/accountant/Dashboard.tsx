@@ -2,44 +2,43 @@ import { useQuery } from "@tanstack/react-query";
 import { reportsApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard } from "@/components/charts/Charts";
-import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
+import { LoadingState, EmptyState, ErrorState } from "@/components/feedback/Feedback";
 import { DollarSign, Receipt, CreditCard, Award, FileText, TrendingUp, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 
 export function AccountantDashboard() {
-  const { data: dashboard, isLoading } = useQuery({
+  const { data: dashboard, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["accountant-dashboard"],
     queryFn: () => reportsApi.getFinanceDashboard(),
     staleTime: 2 * 60 * 1000,
   });
 
-  if (isLoading) {
-    return <LoadingState message="Loading dashboard..." />;
-  }
+  if (isLoading) return <LoadingState message="Loading dashboard..." />;
+  if (error || !dashboard) return <ErrorState message="Could not load school financial metrics." onRetry={() => void refetch()} />;
 
   const stats: Array<{ title: string; value: string | number; icon: React.ReactNode; color: "green" | "blue" | "amber" | "red" | "violet" | "pink" | "cyan" | "lime"; change?: number; changeLabel?: string }> = [
     {
       title: "Total Revenue",
-      value: `ETB ${(dashboard?.totalRevenue || 0).toLocaleString()}`,
+      value: `ETB ${dashboard.totalRevenue.toLocaleString()}`,
       icon: <DollarSign className="h-6 w-6" />,
       color: "green",
     },
     {
       title: "Pending Amount",
-      value: `ETB ${(dashboard?.pendingAmount || 0).toLocaleString()}`,
+      value: `ETB ${dashboard.pendingAmount.toLocaleString()}`,
       icon: <CreditCard className="h-6 w-6" />,
       color: "amber",
     },
     {
       title: "Overdue Amount",
-      value: `ETB ${(dashboard?.overdueAmount || 0).toLocaleString()}`,
+      value: `ETB ${dashboard.overdueAmount.toLocaleString()}`,
       icon: <Receipt className="h-6 w-6" />,
       color: "red",
     },
     {
       title: "Collected",
-      value: `ETB ${(dashboard?.collectedAmount || 0).toLocaleString()}`,
+      value: `ETB ${dashboard.collectedAmount.toLocaleString()}`,
       icon: <TrendingUp className="h-6 w-6" />,
       color: "blue",
     },
@@ -50,6 +49,7 @@ export function AccountantDashboard() {
       <PageHeader
         title="Accountant Dashboard"
         description="Financial overview and fee management"
+        action={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>{isFetching ? "Refreshing…" : "Refresh"}</Button>}
       />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -89,14 +89,7 @@ export function AccountantDashboard() {
         </Link>
       </div>
 
-      <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Revenue by Fee Structure</h3>
-        <EmptyState
-          title="No fee structures configured"
-          description="Create fee structures to see revenue breakdown"
-          illustration="document"
-        />
-      </div>
+      <div className="grid gap-4 md:grid-cols-2"><div className="rounded-lg border bg-card p-5"><h2 className="font-semibold">Collection totals</h2><p className="mt-3 text-sm text-muted-foreground">Today: ETB {dashboard.todayCollectedAmount.toLocaleString()} · This month: ETB {dashboard.monthCollectedAmount.toLocaleString()}</p><p className="mt-2 text-sm text-muted-foreground">Invoices: {dashboard.invoices.total} total · {dashboard.invoices.pending} pending · {dashboard.invoices.overdue} overdue</p></div><div className="rounded-lg border bg-card p-5"><h2 className="mb-2 font-semibold">Revenue by fee structure</h2>{dashboard.byFeeStructure.length ? <ul className="divide-y">{dashboard.byFeeStructure.map((row) => <li key={row.feeStructure?.id} className="flex justify-between gap-3 py-2 text-sm"><span>{row.feeStructure?.name ?? "Fee"}</span><span>ETB {row.collected.toLocaleString()} / {row.total.toLocaleString()}</span></li>)}</ul> : <EmptyState title="No fee structures configured" description="Fee structure totals will appear after invoices are created." illustration="document" />}</div></div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, Loader2, LockKeyhole, Mail, GraduationCap } from "lucide-react";
+import { Eye, EyeOff, Loader2, LockKeyhole, Mail, GraduationCap, ShieldCheck } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -51,56 +51,68 @@ export function Login() {
   };
 
   return (
-    /* Glass card */
-    <div
-      className="relative w-full rounded-3xl px-8 py-10 sm:px-10 sm:py-12"
-      style={{
-        background: "rgba(255, 255, 255, 0.08)",
-        backdropFilter: "blur(24px)",
-        WebkitBackdropFilter: "blur(24px)",
-        border: "1px solid rgba(255, 255, 255, 0.18)",
-        boxShadow:
-          "0 8px 32px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.15)",
-      }}
-    >
-      {/* Top shimmer line */}
-      <div
-        className="absolute left-0 top-0 h-px w-full rounded-t-3xl"
-        style={{
-          background:
-            "linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)",
-        }}
-      />
-
-      {/* Logo / brand mark */}
-      <div className="mb-8 flex flex-col items-center gap-3">
-        <div
-          className="flex h-14 w-14 items-center justify-center rounded-2xl"
-          style={{
-            background: "rgba(52, 211, 153, 0.2)",
-            border: "1px solid rgba(52, 211, 153, 0.35)",
-            boxShadow: "0 0 20px rgba(52, 211, 153, 0.15)",
-          }}
-        >
-          <GraduationCap className="h-7 w-7 text-emerald-300" />
+    <div className="relative grid w-full overflow-hidden rounded-3xl border border-white/15 bg-white/[0.07] shadow-[0_24px_70px_-35px_rgba(0,0,0,0.65)] backdrop-blur-2xl md:grid-cols-[1.05fr_0.95fr]">
+      <aside className="relative hidden min-h-[560px] flex-col justify-between overflow-hidden border-r border-white/10 bg-emerald-950/20 p-9 text-white md:flex lg:p-12">
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-200/30 bg-emerald-300/15 shadow-lg shadow-emerald-950/20">
+            <GraduationCap className="h-6 w-6 text-emerald-200" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold tracking-tight">SchoolMS</h1>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-100/65">
+              School management system
+            </p>
+          </div>
         </div>
-        <div className="text-center">
-          <h1 className="text-xl font-bold tracking-tight text-white">
-            Greenfield School
-          </h1>
-          <p className="mt-0.5 text-xs font-medium uppercase tracking-widest text-emerald-300/80">
-            Management System
+
+        <div className="relative z-10 max-w-md py-12">
+          <h2 className="text-3xl font-semibold leading-tight tracking-tight lg:text-4xl">
+            School operations in one place.
+          </h2>
+          <p className="mt-5 max-w-sm text-sm leading-7 text-emerald-50/70">
+            Manage academics, attendance, and communication through one school account.
+          </p>
+          <div className="mt-8 space-y-3 text-sm text-white/80">
+            {["Academic records", "Student and staff attendance", "School communication"].map((item) => (
+              <div key={item} className="flex items-center gap-3">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_12px_rgba(110,231,183,0.8)]" />
+                {item}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="relative z-10 flex items-center gap-3 border-t border-white/10 pt-5 text-xs text-emerald-50/65">
+          <ShieldCheck className="h-4 w-4 text-emerald-200" />
+          Secure access for your school community
+        </div>
+      </aside>
+
+      <section className="relative px-6 py-9 sm:px-10 sm:py-12 lg:px-12">
+        <div
+          aria-hidden="true"
+          className="absolute left-8 right-8 top-0 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent"
+        />
+        <div className="mb-8 flex items-center justify-center gap-3 md:hidden">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-200/30 bg-emerald-300/15">
+            <GraduationCap className="h-5 w-5 text-emerald-200" />
+          </div>
+          <div>
+            <h1 className="font-bold tracking-tight text-white">SchoolMS</h1>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-200/75">
+              School management
+            </p>
+          </div>
+        </div>
+
+        <div className="mb-8">
+          <h2 className="text-3xl font-semibold tracking-tight text-white">
+            Sign in
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-emerald-50/60">
+            Enter your school email and password to continue.
           </p>
         </div>
-      </div>
-
-      {/* Heading */}
-      <div className="mb-8 text-center">
-        <h2 className="text-2xl font-semibold text-white">Welcome back</h2>
-        <p className="mt-1.5 text-sm text-white/50">
-          Sign in with your school account to continue
-        </p>
-      </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         {/* Email */}
@@ -196,30 +208,16 @@ export function Login() {
         </Button>
       </form>
 
-      {/* Footer */}
-      <p className="mt-8 text-center text-sm text-white/40">
-        Need access?{" "}
+      <p className="mt-8 text-center text-sm text-white/55">
+        New student?{" "}
         <Link
           to="/register"
           className="font-semibold text-emerald-300 hover:text-emerald-200 transition-colors"
         >
-          Contact your administrator
+          Create an account
         </Link>
       </p>
-
-      {/* Demo credentials hint */}
-      <div
-        className="mt-6 rounded-xl px-4 py-3 text-xs leading-5"
-        style={{
-          background: "rgba(16, 185, 129, 0.1)",
-          border: "1px solid rgba(16, 185, 129, 0.2)",
-        }}
-      >
-        <span className="font-semibold text-emerald-300">Demo — </span>
-        <span className="text-white/60">
-          admin@school.com&nbsp;/&nbsp;password123
-        </span>
-      </div>
+      </section>
     </div>
   );
 }

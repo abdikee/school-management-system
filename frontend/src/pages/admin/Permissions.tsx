@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ErrorState, LoadingState } from "@/components/feedback/Feedback";
 import { usersApi } from "@/services/api";
 import { UserRole } from "@/types/api";
 
@@ -10,41 +13,44 @@ type Permission = {
   rolePermissions: Array<{ role: UserRole }>;
 };
 
-const roles: UserRole[] = ["ADMIN", "TEACHER", "STUDENT", "PARENT"];
+const roles: UserRole[] = [
+  "ADMIN", "PRINCIPAL", "VICE_PRINCIPAL", "ACADEMIC_DIRECTOR", "REGISTRAR",
+  "EXAM_COORDINATOR", "DEPARTMENT_HEAD", "TEACHER", "HOMEROOM_TEACHER",
+  "ACCOUNTANT", "CASHIER", "HR_OFFICER", "LIBRARIAN", "GUIDANCE_COUNSELOR",
+  "STUDENT", "PARENT",
+];
 
 export function AdminPermissions() {
-  const [permissions, setPermissions] = useState<Permission[]>([]);
+  const queryClient = useQueryClient();
   const [role, setRole] = useState<UserRole>("ADMIN");
   const [selected, setSelected] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
+  const query = useQuery({ queryKey: ["role-permissions"], queryFn: usersApi.getPermissions });
+  const permissions: Permission[] = query.data ?? [];
+  const saveMutation = useMutation({
+    mutationFn: () => usersApi.updatePermissions(role, selected),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["role-permissions"] });
+      toast.success(`Permissions updated for ${role.replaceAll("_", " ")}`);
+    },
+    onError: () => toast.error("Could not update role permissions"),
+  });
 
-  const load = async () => {
-    const data = await usersApi.getPermissions();
-    setPermissions(data);
-    setSelected(data.filter((permission) =>
+  useEffect(() => {
+    setSelected(permissions.filter((permission) =>
       permission.rolePermissions.some((assignment) => assignment.role === role),
     ).map((permission) => permission.key));
-  };
-
-  useEffect(() => { void load(); }, [role]);
+  }, [query.data, role]);
 
   const permissionMap = useMemo(() => new Set(selected), [selected]);
 
-  const save = async () => {
-    setSaving(true);
-    try {
-      await usersApi.updatePermissions(role, selected);
-      await load();
-    } finally {
-      setSaving(false);
-    }
-  };
+  if (query.isLoading) return <LoadingState message="Loading permissions..." />;
+  if (query.error) return <ErrorState message="Could not load role permissions" onRetry={() => void query.refetch()} />;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Permissions</h1>
-        <p className="text-muted-foreground">Manage database-backed role permissions.</p>
+        <p className="text-muted-foreground">Manage database-backed permissions for the system’s configured roles. Role definitions are fixed by the application.</p>
       </div>
       <Card>
         <CardHeader>
@@ -75,8 +81,8 @@ export function AdminPermissions() {
               </span>
             </label>
           ))}
-          <Button onClick={() => void save()} disabled={saving}>
-            {saving ? "Saving..." : "Save permissions"}
+          <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
+            {saveMutation.isPending ? "Saving..." : "Save permissions"}
           </Button>
         </CardContent>
       </Card>

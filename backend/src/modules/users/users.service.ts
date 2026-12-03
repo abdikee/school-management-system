@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Prisma, UserRole, UserStatus, Gender, AdmissionStatus, EmployeeStatus, EmploymentType } from '@prisma/client';
@@ -131,11 +132,21 @@ export class UsersService {
   }
 
   async delete(id: string) {
+    const target = await this.prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+    if (!target) throw new NotFoundException('User not found');
+    if (target.role === UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Super Administrator accounts cannot be deleted');
+    }
     await this.prisma.user.delete({ where: { id } });
     return { message: 'User deleted successfully' };
   }
 
   async updateStatus(id: string, status: UserStatus) {
+    const target = await this.prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+    if (!target) throw new NotFoundException('User not found');
+    if (target.role === UserRole.SUPER_ADMIN && status !== UserStatus.ACTIVE) {
+      throw new ForbiddenException('Super Administrator accounts cannot be deactivated through this endpoint');
+    }
     const user = await this.update(id, { status });
     if (status !== UserStatus.ACTIVE) {
       await this.prisma.refreshToken.updateMany({
@@ -206,6 +217,54 @@ export class UsersService {
     });
   }
 
+  async createManagedAccount(
+    actorId: string,
+    data: {
+      email: string;
+      password: string;
+      firstName: string;
+      lastName: string;
+      role: string;
+      phone?: string;
+      schoolId?: string;
+    },
+  ) {
+    const email = data.email.trim().toLowerCase();
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing) throw new ConflictException('User with this email already exists');
+    if (data.schoolId) {
+      const school = await this.prisma.school.findUnique({ where: { id: data.schoolId }, select: { id: true } });
+      if (!school) throw new NotFoundException('School not found');
+    }
+
+    const passwordHash = await bcrypt.hash(data.password, 12);
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          email,
+          passwordHash,
+          firstName: data.firstName.trim(),
+          lastName: data.lastName.trim(),
+          phone: data.phone?.trim() || undefined,
+          schoolId: data.schoolId,
+          role: data.role as UserRole,
+          status: UserStatus.ACTIVE,
+        },
+        select: { id: true, email: true, firstName: true, lastName: true, phone: true, role: true, status: true, schoolId: true, createdAt: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'MANAGED_ACCOUNT_CREATED',
+          entity: 'User',
+          entityId: user.id,
+          newData: { role: user.role, status: user.status, schoolId: user.schoolId },
+        },
+      });
+      return user;
+    });
+  }
+
   async resetPassword(userId: string, newPassword: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
@@ -233,13 +292,32 @@ export class UsersService {
     });
   }
 
-  async getActivity(params: { skip?: number; take?: number }) {
-    const skip = params.skip ?? 0;
-    const take = Math.min(params.take ?? 50, 100);
+  async getActivity(params: { skip?: number; take?: number; dateFrom?: Date; dateTo?: Date; actor?: string }) {
+    const skip = Math.max(0, params.skip ?? 0);
+    const take = Math.min(Math.max(1, params.take ?? 50), 100);
+    const where: Prisma.AuditLogWhereInput = {};
+    if (params.dateFrom || params.dateTo) {
+      where.createdAt = {
+        ...(params.dateFrom ? { gte: params.dateFrom } : {}),
+        ...(params.dateTo ? { lte: params.dateTo } : {}),
+      };
+    }
+    if (params.actor) {
+      where.user = {
+        is: {
+          OR: [
+            { firstName: { contains: params.actor, mode: 'insensitive' } },
+            { lastName: { contains: params.actor, mode: 'insensitive' } },
+            { email: { contains: params.actor, mode: 'insensitive' } },
+          ],
+        },
+      };
+    }
     const [data, total] = await Promise.all([
       this.prisma.auditLog.findMany({
         skip,
         take,
+        where,
         orderBy: { createdAt: 'desc' },
         include: {
           user: {
@@ -247,7 +325,7 @@ export class UsersService {
           },
         },
       }),
-      this.prisma.auditLog.count(),
+      this.prisma.auditLog.count({ where }),
     ]);
 
     return { data, total, skip, take };

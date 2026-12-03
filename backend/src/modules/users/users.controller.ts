@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   BadRequestException,
+  ForbiddenException,
   UseGuards,
   HttpCode,
   HttpStatus,
@@ -22,6 +23,7 @@ import { Permissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserRole, UserStatus, Gender, EmployeeStatus, EmploymentType } from '@prisma/client';
 import { Prisma } from '@prisma/client';
+import { CreateManagedAccountDto } from './dto/create-managed-account.dto';
 
 @ApiTags('users')
 @Controller('users')
@@ -62,13 +64,40 @@ export class UsersController {
   @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
   @Permissions('audit.read')
   @ApiOperation({ summary: 'Get recent platform activity' })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  @ApiQuery({ name: 'dateFrom', required: false, type: String })
+  @ApiQuery({ name: 'dateTo', required: false, type: String })
+  @ApiQuery({ name: 'actor', required: false, type: String })
   async getActivity(
-    @Query('skip') skip?: number,
-    @Query('take') take?: number,
+    @Query('skip') skipValue?: string,
+    @Query('take') takeValue?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('actor') actor?: string,
   ) {
+    const parseInteger = (value: string | undefined, name: string, fallback: number) => {
+      if (value === undefined) return fallback;
+      if (!/^\d+$/.test(value)) throw new BadRequestException(`${name} must be a non-negative integer`);
+      const parsed = Number(value);
+      if (!Number.isSafeInteger(parsed)) throw new BadRequestException(`${name} is out of range`);
+      return parsed;
+    };
+    const skip = parseInteger(skipValue, 'skip', 0);
+    const take = parseInteger(takeValue, 'take', 50);
+    const from = dateFrom ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) ? `${dateFrom}T00:00:00.000Z` : dateFrom) : undefined;
+    const to = dateTo ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateTo) ? `${dateTo}T23:59:59.999Z` : dateTo) : undefined;
+    if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime()))) {
+      throw new BadRequestException('dateFrom and dateTo must be valid dates');
+    }
+    if (from && to && from > to) throw new BadRequestException('dateFrom must be before dateTo');
+    if (actor && actor.length > 120) throw new BadRequestException('actor filter is too long');
     return this.usersService.getActivity({
-      skip: skip ? Number(skip) : 0,
-      take: take ? Number(take) : 50,
+      skip,
+      take,
+      dateFrom: from,
+      dateTo: to,
+      actor: actor?.trim(),
     });
   }
 
@@ -91,6 +120,9 @@ export class UsersController {
     if (!Object.values(UserRole).includes(role) || !Array.isArray(permissionKeys)) {
       throw new BadRequestException('A valid role and permissionKeys array are required');
     }
+    if (role === UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Super Administrator permissions cannot be changed through the role permissions interface');
+    }
     return this.usersService.updatePermissions(role, permissionKeys);
   }
 
@@ -108,6 +140,18 @@ export class UsersController {
     schoolId?: string;
   }) {
     return this.usersService.createCashier(data);
+  }
+
+  @Post('accounts')
+  @Roles(UserRole.SUPER_ADMIN)
+  @Permissions('user.manage')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create a managed staff account' })
+  async createManagedAccount(
+    @CurrentUser('id') actorId: string,
+    @Body() data: CreateManagedAccountDto,
+  ) {
+    return this.usersService.createManagedAccount(actorId, data);
   }
 
   @Get('profile')

@@ -3,9 +3,10 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { Prisma, AssessmentType } from '@prisma/client';
+import { Prisma, AssessmentType, UserRole } from '@prisma/client';
 
 interface CreateAssessmentTypeInput {
   name: string;
@@ -157,6 +158,29 @@ export class GradesService {
       throw new NotFoundException('Assessment type not found');
     }
 
+    const gradingPolicyVersion = await this.prisma.gradingPolicyVersion.findFirst({
+      where: { academicYearId: classSubject.class.academicYearId, gradeLevelId: classSubject.class.gradeLevelId },
+      orderBy: { version: 'desc' },
+    }) ?? await this.prisma.gradingPolicyVersion.findFirst({
+      where: { academicYearId: classSubject.class.academicYearId, gradeLevelId: null },
+      orderBy: { version: 'desc' },
+    });
+    if (!gradingPolicyVersion) {
+      throw new BadRequestException('A grading policy must be configured before creating assessments for this class');
+    }
+    const configuredWeights = typeof gradingPolicyVersion.assessmentWeights === 'object'
+      && gradingPolicyVersion.assessmentWeights !== null
+      && !Array.isArray(gradingPolicyVersion.assessmentWeights)
+      ? gradingPolicyVersion.assessmentWeights as Prisma.JsonObject
+      : {};
+    const configuredWeight = configuredWeights[type.name.trim().toLowerCase()];
+    if (typeof configuredWeight !== 'number' || configuredWeight < 0 || configuredWeight > 100) {
+      throw new BadRequestException(`The grading policy has no valid weight configured for ${type.name}`);
+    }
+    if (data.weight !== undefined && data.weight !== configuredWeight) {
+      throw new BadRequestException('Assessment weight must match the selected grading policy version');
+    }
+
     // Validate createdBy user exists
     const createdBy = await this.prisma.user.findUnique({ where: { id: data.createdById } });
     if (!createdBy) {
@@ -166,7 +190,8 @@ export class GradesService {
     return this.prisma.assessment.create({
       data: {
         ...data,
-        weight: data.weight ?? type.weight,
+        weight: configuredWeight,
+        gradingPolicyVersionId: gradingPolicyVersion.id,
       },
       include: {
         type: true,
@@ -237,9 +262,53 @@ export class GradesService {
   }
 
   async updateAssessment(id: string, data: Prisma.AssessmentUpdateInput) {
+    const current = await this.prisma.assessment.findUnique({
+      where: { id },
+      include: { type: true, gradingPolicyVersion: true },
+    });
+    if (!current) throw new NotFoundException('Assessment not found');
+    const allowedUpdateFields = new Set(['name', 'date', 'maxScore', 'weight', 'description', 'instructions', 'attachmentUrl']);
+    const unsupportedFields = Object.keys(data).filter((field) => !allowedUpdateFields.has(field));
+    if (unsupportedFields.length > 0) throw new BadRequestException(`Unsupported assessment fields: ${unsupportedFields.join(', ')}`);
+
+    const maxScore = typeof data.maxScore === 'number' ? data.maxScore : undefined;
+    const weight = typeof data.weight === 'number' ? data.weight : undefined;
+    if (data.maxScore !== undefined && maxScore === undefined) throw new BadRequestException('Maximum mark must be supplied as a number');
+    if (data.weight !== undefined && weight === undefined) throw new BadRequestException('Assessment weight must be supplied as a number');
+    if (maxScore !== undefined && (!Number.isFinite(maxScore) || maxScore <= 0 || maxScore > 1000)) {
+      throw new BadRequestException('Maximum mark must be greater than 0 and no more than 1000');
+    }
+    if (weight !== undefined && (!Number.isFinite(weight) || weight < 0 || weight > 100)) {
+      throw new BadRequestException('Assessment weight must be between 0 and 100');
+    }
+    if (maxScore !== undefined || weight !== undefined) {
+      const gradeCount = await this.prisma.grade.count({ where: { assessmentId: id } });
+      if (gradeCount > 0) throw new ConflictException('Maximum mark and weight are locked after marks have been entered');
+    }
+    if (weight !== undefined) {
+      const weights = typeof current.gradingPolicyVersion?.assessmentWeights === 'object'
+        && current.gradingPolicyVersion.assessmentWeights !== null
+        && !Array.isArray(current.gradingPolicyVersion.assessmentWeights)
+        ? current.gradingPolicyVersion.assessmentWeights as Prisma.JsonObject
+        : {};
+      const configuredWeight = weights[current.type.name.trim().toLowerCase()];
+      if (typeof configuredWeight !== 'number' || weight !== configuredWeight) {
+        throw new BadRequestException('Assessment weight must match its saved grading policy version');
+      }
+    }
+
+    const updateData: Prisma.AssessmentUpdateInput = {};
+    if (typeof data.name === 'string') updateData.name = data.name;
+    if (data.date instanceof Date) updateData.date = data.date;
+    if (maxScore !== undefined) updateData.maxScore = maxScore;
+    if (weight !== undefined) updateData.weight = weight;
+    if (typeof data.description === 'string' || data.description === null) updateData.description = data.description;
+    if (typeof data.instructions === 'string' || data.instructions === null) updateData.instructions = data.instructions;
+    if (typeof data.attachmentUrl === 'string' || data.attachmentUrl === null) updateData.attachmentUrl = data.attachmentUrl;
+
     return this.prisma.assessment.update({
       where: { id },
-      data,
+      data: updateData,
       include: { type: true, classSubject: { include: { class: true, subject: true } }, createdBy: true },
     });
   }
@@ -270,6 +339,9 @@ export class GradesService {
     if (!assessment) {
       throw new NotFoundException('Assessment not found');
     }
+
+    const gradeCount = await this.prisma.grade.count({ where: { assessmentId: id } });
+    if (gradeCount > 0) throw new ConflictException('An assessment with recorded marks cannot be deleted');
 
     return this.prisma.assessment.delete({ where: { id } });
   }
@@ -634,79 +706,75 @@ export class GradesService {
     studentId: string;
     academicYearId: string;
     term: string;
+    generatedById?: string;
   }) {
-    const student = await this.prisma.student.findUnique({
-      where: { id: data.studentId },
-      include: { user: true, class: { include: { gradeLevel: true, academicYear: true } } },
+    if (data.term !== 'SEMESTER_1' && data.term !== 'SEMESTER_2') {
+      throw new BadRequestException('Report cards can only be generated from a semester result');
+    }
+    const result = await this.prisma.semesterResult.findFirst({
+      where: {
+        studentId: data.studentId,
+        academicYearId: data.academicYearId,
+        status: 'PUBLISHED',
+        semester: { name: data.term as any },
+      },
+      include: {
+        student: { include: { user: { select: { firstName: true, lastName: true } } } },
+        academicYear: true,
+        semester: true,
+        class: true,
+        gradeLevel: true,
+      },
     });
-    if (!student) {
-      throw new NotFoundException('Student not found');
+    if (!result) {
+      throw new NotFoundException('No published semester result exists for this student and term');
     }
 
-    // Get all class subjects for student's class in this academic year
-    const classSubjects = await this.prisma.classSubject.findMany({
-      where: { classId: student.classId! },
-      include: { subject: true, teacher: { include: { user: true } } },
-    });
-
-    const subjectsData = [];
-
-    for (const cs of classSubjects) {
-      // Get published assessments for this class subject in the term
-      const assessments = await this.prisma.assessment.findMany({
-        where: {
-          classSubjectId: cs.id,
-          isPublished: true,
-        },
-        include: { type: true, grades: { where: { studentId: data.studentId, isPublished: true } } },
-        orderBy: { date: 'asc' },
-      });
-
-      let totalWeight = 0;
-      let weightedSum = 0;
-
-      for (const assessment of assessments) {
-        const grade = assessment.grades[0];
-        if (grade && grade.isPublished && assessment.weight !== null) {
-          weightedSum += (grade.score / assessment.maxScore) * assessment.weight;
-          totalWeight += assessment.weight;
-        }
-      }
-
-      const average = totalWeight > 0 ? (weightedSum / totalWeight) * 100 : null;
-
-      subjectsData.push({
-        subject: { id: cs.subject.id, name: cs.subject.name, code: cs.subject.code },
-        teacher: cs.teacher ? { id: cs.teacher.id, name: `${cs.teacher.user.firstName} ${cs.teacher.user.lastName}` } : null,
-        assessments: assessments.map((a) => ({
-          id: a.id,
-          name: a.name,
-          type: a.type.name,
-          maxScore: a.maxScore,
-          weight: a.weight,
-          date: a.date,
-          grade: a.grades[0]?.score ?? null,
-          percentage: a.grades[0] ? (a.grades[0].score / a.maxScore) * 100 : null,
-        })),
-        average,
-        letterGrade: this.calculateLetterGrade(average),
-      });
-    }
-
-    // Calculate overall average
-    const overallTotalWeight = subjectsData.reduce((sum, s) => sum + (s.average !== null ? 1 : 0), 0);
-    const overallWeightedSum = subjectsData.reduce((sum, s) => sum + (s.average ?? 0), 0);
-    const overallAverage = overallTotalWeight > 0 ? overallWeightedSum / overallTotalWeight : null;
-
-    return {
-      student: { id: student.id, studentId: student.studentId, user: student.user, class: student.class },
-      academicYearId: data.academicYearId,
-      term: data.term,
-      subjects: subjectsData,
-      overallAverage,
-      overallLetterGrade: this.calculateLetterGrade(overallAverage),
-      generatedAt: new Date(),
+    const snapshot = {
+      student: {
+        id: result.studentId,
+        schoolId: result.student.studentId,
+        firstName: result.student.user.firstName,
+        lastName: result.student.user.lastName,
+      },
+      academicYear: { id: result.academicYearId, name: result.academicYear.name },
+      semester: { id: result.semesterId, name: result.semester.name },
+      gradeLevel: { id: result.gradeLevelId, name: result.gradeLevel.name },
+      class: result.class ? { id: result.class.id, name: result.class.name } : null,
+      subjects: result.subjectResults,
+      overallScore: result.overallScore,
+      overallGrade: result.overallGrade,
+      gpa: result.gpa,
+      passFailStatus: result.passFailStatus,
+      publishedAt: result.publishedAt,
     };
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.reportCard.findUnique({
+        where: { studentId_academicYearId_term: { studentId: data.studentId, academicYearId: data.academicYearId, term: data.term as any } },
+      });
+      if (existing) return existing;
+      const reportCard = await tx.reportCard.create({
+        data: {
+          studentId: data.studentId,
+          academicYearId: data.academicYearId,
+          term: data.term as any,
+          resultSnapshot: snapshot as Prisma.InputJsonValue,
+          status: 'DRAFT',
+        },
+      });
+      if (data.generatedById) {
+        await tx.auditLog.create({
+          data: {
+            userId: data.generatedById,
+            action: 'CREATE',
+            entity: 'ReportCard',
+            entityId: reportCard.id,
+            newData: { studentId: data.studentId, academicYearId: data.academicYearId, term: data.term },
+          },
+        });
+      }
+      return reportCard;
+    });
   }
 
   async saveReportCard(data: {
@@ -715,35 +783,54 @@ export class GradesService {
     term: string;
     pdfUrl?: string;
   }) {
-    return this.prisma.reportCard.upsert({
+    const reportCard = await this.prisma.reportCard.findUnique({
       where: { studentId_academicYearId_term: { studentId: data.studentId, academicYearId: data.academicYearId, term: data.term as any } },
-      update: { pdfUrl: data.pdfUrl, status: 'PUBLISHED', publishedAt: new Date() },
-      create: {
-        studentId: data.studentId,
-        academicYearId: data.academicYearId,
-        term: data.term as any,
-        pdfUrl: data.pdfUrl,
-        status: 'PUBLISHED',
-        publishedAt: new Date(),
-      },
     });
+    if (!reportCard || !reportCard.resultSnapshot) {
+      throw new BadRequestException('Generate the report card from a published result before attaching a PDF');
+    }
+    if (reportCard.status !== 'DRAFT') throw new BadRequestException('Published report cards are immutable');
+    return this.prisma.reportCard.update({ where: { id: reportCard.id }, data: { pdfUrl: data.pdfUrl } });
   }
 
   async getReportCards(params: {
+    userId: string;
+    userRole: UserRole;
     skip?: number;
     take?: number;
     studentId?: string;
     academicYearId?: string;
     term?: string;
     status?: string;
-  } = {}) {
-    const { skip, take, studentId, academicYearId, term, status } = params;
+  }) {
+    const { skip, take, studentId, academicYearId, term, status, userId, userRole } = params;
 
     const where: Prisma.ReportCardWhereInput = {};
     if (studentId) where.studentId = studentId;
     if (academicYearId) where.academicYearId = academicYearId;
     if (term) where.term = term as any;
     if (status) where.status = status;
+    if (userRole === 'STUDENT') {
+      const student = await this.prisma.student.findUnique({ where: { userId }, select: { id: true } });
+      if (!student) throw new ForbiddenException('Student profile not found');
+      if (studentId && studentId !== student.id) throw new ForbiddenException('You can only view your own report cards');
+      where.studentId = student.id;
+      where.status = 'PUBLISHED';
+    } else if (userRole === 'PARENT') {
+      const parent = await this.prisma.parent.findUnique({ where: { userId }, select: { id: true } });
+      if (!parent) throw new ForbiddenException('Parent profile not found');
+      where.AND = [
+        { status: 'PUBLISHED' },
+        { student: { parentRelations: { some: { parentId: parent.id, isVerified: true } } } },
+      ];
+      if (status && status !== 'PUBLISHED') throw new ForbiddenException('Parents can only view published report cards');
+    } else if (userRole === 'TEACHER' || userRole === 'HOMEROOM_TEACHER') {
+      const teacher = await this.prisma.teacher.findUnique({ where: { userId }, select: { id: true } });
+      if (!teacher) throw new ForbiddenException('Teacher profile not found');
+      where.student = userRole === 'HOMEROOM_TEACHER'
+        ? { class: { OR: [{ homeroomTeacherId: teacher.id }, { classSubjects: { some: { teacherId: teacher.id } } }] } }
+        : { class: { classSubjects: { some: { teacherId: teacher.id } } } };
+    }
 
     const [data, total] = await Promise.all([
       this.prisma.reportCard.findMany({
@@ -771,10 +858,72 @@ export class GradesService {
     return reportCard;
   }
 
-  async publishReportCard(id: string) {
-    return this.prisma.reportCard.update({
+  async publishReportCard(id: string, publishedById: string) {
+    const reportCard = await this.prisma.reportCard.findUnique({ where: { id } });
+    if (!reportCard) throw new NotFoundException('Report card not found');
+    if (!reportCard.resultSnapshot) throw new BadRequestException('A report card must have a result snapshot before publication');
+    if (reportCard.status !== 'DRAFT') throw new BadRequestException('Only draft report cards can be published');
+    return this.prisma.$transaction(async (tx) => {
+      const publishedAt = new Date();
+      const updated = await tx.reportCard.update({ where: { id }, data: { status: 'PUBLISHED', publishedAt } });
+      await tx.auditLog.create({
+        data: {
+          userId: publishedById,
+          action: 'UPDATE',
+          entity: 'ReportCard',
+          entityId: id,
+          oldData: { status: reportCard.status },
+          newData: { status: 'PUBLISHED', publishedAt },
+        },
+      });
+      return updated;
+    });
+  }
+
+  async updateReportCardComment(id: string, userId: string, userRole: UserRole, comment: string) {
+    if (typeof comment !== 'string') throw new BadRequestException('Comment is required');
+    const normalized = comment.trim();
+    if (!normalized || normalized.length > 2000) throw new BadRequestException('Comment must contain 1 to 2000 characters');
+    const reportCard = await this.prisma.reportCard.findUnique({
       where: { id },
-      data: { status: 'PUBLISHED', publishedAt: new Date() },
+      include: { student: { select: { classId: true } } },
+    });
+    if (!reportCard) throw new NotFoundException('Report card not found');
+    if (reportCard.status !== 'DRAFT' || !reportCard.resultSnapshot) {
+      throw new BadRequestException('Comments can only be changed on a draft report card snapshot');
+    }
+
+    let update: Prisma.ReportCardUpdateInput;
+    if (userRole === 'TEACHER' || userRole === 'HOMEROOM_TEACHER') {
+      const teacher = await this.prisma.teacher.findUnique({ where: { userId }, select: { id: true } });
+      if (!teacher || !reportCard.student.classId) throw new ForbiddenException('Teacher is not assigned to this student');
+      const assigned = await this.prisma.class.findFirst({
+        where: { id: reportCard.student.classId, OR: [
+          { homeroomTeacherId: teacher.id },
+          { classSubjects: { some: { teacherId: teacher.id } } },
+        ] },
+        select: { id: true },
+      });
+      if (!assigned) throw new ForbiddenException('Teacher is not assigned to this student');
+      update = { teacherComment: normalized };
+    } else if (['ADMIN', 'SUPER_ADMIN', 'PRINCIPAL', 'ACADEMIC_DIRECTOR'].includes(userRole)) {
+      update = { principalComment: normalized };
+    } else {
+      throw new ForbiddenException('You cannot edit report card comments');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.reportCard.update({ where: { id }, data: update });
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'UPDATE',
+          entity: 'ReportCard',
+          entityId: id,
+          newData: { commentType: update.teacherComment ? 'TEACHER' : 'PRINCIPAL', updated: true },
+        },
+      });
+      return updated;
     });
   }
 

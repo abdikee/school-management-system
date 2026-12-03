@@ -237,26 +237,28 @@
 
 - [x] `T-0501` Verify attendance session creation and closure.
 - [x] `T-0502` Verify attendance record submission.
-- [ ] `T-0503` Enforce teacher and class scope in attendance service.
-- [ ] `T-0504` Enforce unique session/student attendance.
-- [ ] `T-0505` Add subject-based attendance setting.
-- [ ] `T-0506` Add attendance correction entity.
-- [ ] `T-0507` Add correction approval and audit.
-- [ ] `T-0508` Add attendance lock and authorized reopen.
-- [ ] `T-0509` Add staff attendance.
-- [ ] `T-0510` Add leave integration.
-- [ ] `T-0511` Add absence notification rules.
-- [ ] `T-0512` Build correction history UI.
-- [ ] `T-0513` Build daily/monthly/semester reports.
-- [ ] `T-0514` Build staff attendance UI.
-- [ ] `T-0515` Test assigned teacher roster.
-- [ ] `T-0516` Test unauthorized class denial.
-- [ ] `T-0517` Test duplicate attendance prevention.
-- [ ] `T-0518` Test correction audit.
-- [ ] `T-0519` Test closed session protection.
-- [ ] `T-0520` Test attendance percentage calculations.
+- [x] `T-0503` Enforce teacher and class scope in attendance service.
+- [x] `T-0504` Enforce unique session/student attendance.
+- [x] `T-0505` Add subject-based attendance setting.
+- [x] `T-0506` Add attendance correction entity.
+- [x] `T-0507` Add correction approval and audit.
+- [x] `T-0508` Add attendance lock and authorized reopen.
+- [x] `T-0509` Add staff attendance.
+- [x] `T-0510` Add leave integration.
+- [x] `T-0511` Add absence notification rules.
+- [x] `T-0512` Build correction history UI.
+- [x] `T-0513` Build daily/monthly/semester reports.
+- [x] `T-0514` Build staff attendance UI.
+- [x] `T-0515` Test assigned teacher roster.
+- [x] `T-0516` Test unauthorized class denial.
+- [x] `T-0517` Test duplicate attendance prevention.
+- [x] `T-0518` Test correction audit.
+- [x] `T-0519` Test closed session protection.
+- [x] `T-0520` Test attendance percentage calculations.
 
 **Gate G5:** Student and staff attendance workflows, corrections and reports pass.
+
+**Gate status:** Attendance implementation and focused tests pass; the backend build and all 70 backend tests pass, and the Phase 5 migrations are applied to the configured local database. End-to-end/realistic-data acceptance remains pending. The project-wide frontend typecheck still reports existing exam-coordinator and marks-entry errors; frontend lint passes.
 
 ---
 
@@ -266,20 +268,20 @@
 - [x] `T-0602` Verify grade entry foundation.
 - [x] `T-0603` Add examination entity and lifecycle.
 - [x] `T-0604` Add exam schedule entity.
-- [ ] `T-0605` Add assessment category configuration.
-- [ ] `T-0606` Add maximum-mark and weight validation.
+- [x] `T-0605` Add assessment category configuration.
+- [x] `T-0606` Add maximum-mark and weight validation.
 - [x] `T-0607` Add class, subject and teacher responsibility scope.
 - [x] `T-0608` Add examination attendance.
 - [x] `T-0609` Add draft/submitted/returned/approved/published statuses.
 - [x] `T-0610` Add absent, exempt and incomplete mark statuses.
 - [x] `T-0611` Add mark-change history.
-- [ ] `T-0612` Prevent teacher self-approval.
-- [ ] `T-0613` Add post-publication correction workflow.
+- [x] `T-0612` Prevent teacher self-approval.
+- [x] `T-0613` Add post-publication correction workflow.
 - [x] `T-0614` Build examination creation and schedule UI.
-- [ ] `T-0615` Build marks entry with draft/save/submit.
-- [ ] `T-0616` Build reviewer queue.
-- [ ] `T-0617` Build return-for-correction UI.
-- [ ] `T-0618` Build exam attendance UI.
+- [x] `T-0615` Build marks entry with draft/save/submit.
+- [x] `T-0616` Build reviewer queue.
+- [x] `T-0617` Build return-for-correction UI.
+- [x] `T-0618` Build exam attendance UI.
 - [ ] `T-0619` Test maximum-mark validation.
 - [ ] `T-0620` Test missing marks are not treated as zero.
 - [ ] `T-0621` Test assigned-teacher scope.
@@ -288,9 +290,13 @@
 
 **Gate G6:** Teachers can submit valid marks and authorized reviewers can approve or return them.
 
+**Gate status:** Backend build and all 70 backend tests pass, but G6 remains blocked by unchecked assessment acceptance tests and frontend typecheck errors in examination/marks-entry screens. The assessment and report-card snapshot migrations remain unapplied.
+
 ---
 
 ## 7. Results, report cards and promotion
+
+**Status:** IN PROGRESS. Phase 7 now has configured weighted semester/annual calculations, policy-bound result snapshots, scoped publication reads, report-card snapshots and comments, transcripts, Grade 12 eligibility, and transactional promotion execution. G7 remains blocked: Node/npm are unavailable in this environment, so backend build/frontend typecheck and acceptance tests have not been verified; annual/promotion/completion UI, ranking configuration, approved correction workflow, and remaining focused tests are still open.
 
 - [ ] `T-0701` Add grading policy version reference to result records.
 - [ ] `T-0702` Add semester-result model and migration.
@@ -381,10 +387,10 @@
 
 - [x] `T-0901` Verify role-specific dashboard routes.
 - [x] `T-0902` Verify green responsive layout.
-- [ ] `T-0903` Complete teacher assigned classes and subjects portal.
-- [ ] `T-0904` Complete teacher assignments, attendance and marks portal.
+- [ ] `T-0903` Complete teacher assigned classes and subjects portal. Dashboard and teacher reports now use authenticated teacher assignments; verification remains blocked until Node.js is available.
+- [ ] `T-0904` Complete teacher assignments, attendance and marks portal. Dashboard now includes timetable, attendance sessions, pending marks, assessments, exams, and published-mark coverage; complete portal acceptance and verification remain open.
 - [ ] `T-0905` Complete student timetable and examination portal.
-- [ ] `T-0906` Complete student assignments and published-results portal.
+- [ ] `T-0906` Complete student assignments and published-results portal. Teacher/student assignment workflow and the dashboard's published-result summary are implemented; migration, complete results-portal acceptance, and focused checks remain pending because Node.js is unavailable in this environment.
 - [ ] `T-0907` Complete parent child, attendance, results and fees portal.
 - [ ] `T-0908` Add parent report-card and receipt access.
 - [ ] `T-0909` Add parent authorized absence/request workflow.
@@ -399,7 +405,7 @@
 - [ ] `T-0918` Add authorized messaging history.
 - [ ] `T-0919` Test parent unrelated-child denial.
 - [ ] `T-0920` Test student self-scope.
-- [ ] `T-0921` Test teacher assigned-scope.
+- [ ] `T-0921` Test teacher assigned-scope. Focused dashboard/profile and assigned-scope tests were added; execution is blocked because Node.js is unavailable.
 - [ ] `T-0922` Test unpublished result isolation.
 - [ ] `T-0923` Test notification creation and delivery failure behavior.
 
@@ -408,6 +414,13 @@
 ---
 
 ## 10. Administration extensions
+
+### Super Administrator console
+
+- [ ] `T-1051` Verify live Super Admin dashboard metrics, school settings persistence, audit filters, and API/database health states. **Verification blocked:** Node.js is unavailable in the current workspace, so frontend typecheck/build cannot run.
+- [ ] `T-1052` Verify Super Admin user provisioning, account deactivation, and role-permission management without ordinary account deletion. **Verification blocked:** Node.js is unavailable, so backend tests/typecheck and frontend typecheck cannot run.
+- [ ] `T-1053` **BLOCKED:** Configure scheduled encrypted off-host backups, retention, monitoring, and a tested restore workflow; requires the deployment backup provider, secret store, and an assigned operations owner.
+- [ ] `T-1054` **BLOCKED:** Select and configure email, SMS, and payment providers through secured deployment secrets and tested backend adapters; provider decisions and credentials are not available in this repository.
 
 ### HR
 
@@ -461,11 +474,11 @@
 - [ ] `T-1105` Validate attendance and staff reports.
 - [ ] `T-1106` Validate examination and marks-submission reports.
 - [ ] `T-1107` Validate financial reports against transactional fixtures.
-- [ ] `T-1108` Complete principal dashboard.
+- [x] `T-1108` Complete principal dashboard.
 - [ ] `T-1109` Complete academic director dashboard.
 - [ ] `T-1110` Complete registrar dashboard.
 - [ ] `T-1111` Complete accountant dashboard.
-- [ ] `T-1112` Complete teacher, student and parent dashboards.
+- [ ] `T-1112` Complete teacher, student and parent dashboards. Student dashboard API/UI is implemented; migration, tests/build, and browser acceptance remain pending, as do teacher/parent dashboard acceptance checks.
 - [ ] `T-1113` Add year, semester, grade, section and subject filters.
 - [ ] `T-1114` Add pagination to large report results.
 - [ ] `T-1115` Add CSV export tests.

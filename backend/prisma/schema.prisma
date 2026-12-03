@@ -440,6 +440,7 @@ model GradingPolicyVersion {
 
   semesterResults SemesterResult[]
   annualResults   AnnualResult[]
+  assessments     Assessment[]
 
   @@unique([academicYearId, gradeLevelId, version])
   @@index([academicYearId, gradeLevelId])
@@ -661,6 +662,10 @@ model User {
   conductedSessions        CounselingSession[]  @relation("ConductedSessions")
   referredCases            CounselingReferral[] @relation("ReferredCases")
   receivedReferrals        CounselingReferral[] @relation("ReceivedReferrals")
+  createdStudentAssignments StudentAssignment[] @relation("CreatedStudentAssignments")
+  uploadedStudentAssignmentFiles StudentAssignmentAttachment[] @relation("UploadedStudentAssignmentFiles")
+  gradedStudentAssignments StudentAssignmentSubmission[] @relation("GradedStudentAssignments")
+  uploadedStudentSubmissionFiles StudentAssignmentSubmissionAttachment[] @relation("UploadedStudentSubmissionFiles")
   // HR relations
   employee                 Employee?
   recordedStaffAttendances StaffAttendance[]    @relation("RecordedStaffAttendances")
@@ -819,9 +824,88 @@ model ClassSubject {
   attendanceSessions AttendanceSession[]
   grades             Grade[]
   examSchedules      ExamSchedule[]
+  studentAssignments StudentAssignment[]
 
   @@unique([classId, subjectId])
   @@map("class_subjects")
+}
+
+model StudentAssignment {
+  id              String                  @id @default(cuid())
+  title           String
+  instructions    String?
+  classSubjectId  String
+  classSubject    ClassSubject            @relation(fields: [classSubjectId], references: [id], onDelete: Cascade)
+  createdById     String
+  createdBy       User                    @relation("CreatedStudentAssignments", fields: [createdById], references: [id], onDelete: Restrict)
+  dueAt           DateTime
+  maxPoints       Float
+  status          StudentAssignmentStatus @default(DRAFT)
+  publishedAt     DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  attachments     StudentAssignmentAttachment[]
+  submissions     StudentAssignmentSubmission[]
+
+  @@index([classSubjectId, status, dueAt])
+  @@index([createdById, createdAt])
+  @@map("student_assignments")
+}
+
+model StudentAssignmentAttachment {
+  id           String            @id @default(cuid())
+  assignmentId String
+  assignment   StudentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  storageKey   String            @unique
+  originalName String
+  mimeType     String
+  size         Int
+  uploadedById String
+  uploadedBy   User              @relation("UploadedStudentAssignmentFiles", fields: [uploadedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime          @default(now())
+
+  @@index([assignmentId, createdAt])
+  @@map("student_assignment_attachments")
+}
+
+model StudentAssignmentSubmission {
+  id            String                            @id @default(cuid())
+  assignmentId  String
+  assignment    StudentAssignment                 @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       Student                           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  content       String?
+  submittedAt   DateTime                          @default(now())
+  isLate        Boolean                           @default(false)
+  status        StudentAssignmentSubmissionStatus @default(SUBMITTED)
+  pointsAwarded Float?
+  feedback      String?
+  gradedAt      DateTime?
+  gradedById    String?
+  gradedBy      User?                             @relation("GradedStudentAssignments", fields: [gradedById], references: [id], onDelete: SetNull)
+  attachments   StudentAssignmentSubmissionAttachment[]
+  createdAt     DateTime                          @default(now())
+  updatedAt     DateTime                          @updatedAt
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId, status, submittedAt])
+  @@map("student_assignment_submissions")
+}
+
+model StudentAssignmentSubmissionAttachment {
+  id           String                       @id @default(cuid())
+  submissionId String
+  submission   StudentAssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  storageKey   String                       @unique
+  originalName String
+  mimeType     String
+  size         Int
+  uploadedById String
+  uploadedBy   User                         @relation("UploadedStudentSubmissionFiles", fields: [uploadedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime                     @default(now())
+
+  @@index([submissionId, createdAt])
+  @@map("student_assignment_submission_attachments")
 }
 
 model Teacher {
@@ -859,6 +943,18 @@ enum AssignmentWorkflowStatus {
   APPROVED
   REJECTED
   PUBLISHED
+}
+
+enum StudentAssignmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum StudentAssignmentSubmissionStatus {
+  SUBMITTED
+  RETURNED
+  GRADED
 }
 
 model TeacherAssignment {
@@ -935,6 +1031,7 @@ model Student {
   attendances            Attendance[]
   grades                 Grade[]
   reportCards            ReportCard[]
+  assignmentSubmissions  StudentAssignmentSubmission[]
   invoices               Invoice[]
   parentRelations        ParentStudent[]
   streamEnrollments      StudentStream[]
@@ -1340,6 +1437,8 @@ model Assessment {
   classSubject   ClassSubject   @relation(fields: [classSubjectId], references: [id], onDelete: Cascade)
   subjectId      String?
   subject        Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  gradingPolicyVersionId String?
+  gradingPolicyVersion GradingPolicyVersion? @relation(fields: [gradingPolicyVersionId], references: [id], onDelete: Restrict)
   date           DateTime       @db.Date
   maxScore       Float
   weight         Float? // Override type weight
@@ -1356,6 +1455,7 @@ model Assessment {
   grades Grade[]
 
   @@index([classSubjectId, date])
+  @@index([gradingPolicyVersionId])
   @@map("assessments")
 }
 
@@ -1389,6 +1489,9 @@ model ReportCard {
   academicYearId String
   academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
   term           Term
+  resultSnapshot Json?
+  teacherComment String?
+  principalComment String?
   generatedAt    DateTime     @default(now())
   pdfUrl         String?
   status         String       @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED

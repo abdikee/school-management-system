@@ -1,68 +1,26 @@
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { AlertTriangle, Archive, ExternalLink } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { DataTable, type Column } from "@/components/tables/DataTable";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/feedback/Feedback";
-import { Download, DatabaseBackup } from "lucide-react";
-
-interface BackupRow {
-  id: string;
-  date: string;
-  size: string;
-  type: string;
-  status: string;
-}
-
-const columns: Column<BackupRow>[] = [
-  { key: "date", header: "Date", sortable: true },
-  { key: "size", header: "Size" },
-  { key: "type", header: "Type", sortable: true },
-  {
-    key: "status",
-    header: "Status",
-    render: (value) => (
-      <StatusBadge
-        status={value === "completed" ? "approved" : value === "failed" ? "error" : "pending"}
-        label={value}
-      />
-    ),
-  },
-];
+import { Link } from "react-router-dom";
 
 export function SuperAdminBackups() {
-  const backupMutation = useMutation({
-    mutationFn: async () => {
-      await new Promise((r) => setTimeout(r, 500));
-    },
-    onSuccess: () => toast.success("Backup started — you will be notified when complete"),
-    onError: () => toast.error("Failed to start backup"),
-  });
-
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Backups"
-        description="Database backup history and manual backup trigger"
-        action={
-          <Button onClick={() => backupMutation.mutate()} disabled={backupMutation.isPending}>
-            <DatabaseBackup className="h-4 w-4 mr-2" />
-            {backupMutation.isPending ? "Starting..." : "Start Backup"}
-          </Button>
-        }
-      />
-      <DataTable
-        data={[]}
-        columns={columns}
-        keyExtractor={(r) => r.id}
-        emptyMessage="No backup history"
-        actions={(_row) => (
-          <Button size="sm" variant="ghost" title="Download backup">
-            <Download className="h-4 w-4" />
-          </Button>
-        )}
-      />
+      <PageHeader title="Backups and Restore" description="Database backup status and recovery readiness" />
+      <section className="max-w-3xl space-y-4 rounded-lg border border-amber-300 bg-amber-50 p-6 dark:border-amber-900 dark:bg-amber-950/30">
+        <div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" /><div><h2 className="font-semibold">Backup operations are not configured</h2><p className="mt-1 text-sm text-muted-foreground">This application has no backup provider, backup history store, encryption key management, or restore workflow. No backup has been started from this screen.</p></div></div>
+      </section>
+      <section className="max-w-3xl rounded-lg border bg-card p-6">
+        <div className="mb-3 flex items-center gap-2"><Archive className="h-5 w-5" /><h2 className="font-semibold">Required before enabling this page</h2></div>
+        <ul className="list-disc space-y-2 pl-6 text-sm text-muted-foreground">
+          <li>Configure scheduled PostgreSQL backups with encryption and off-host retention.</li>
+          <li>Record backup timestamps, completion status, size, and storage location without exposing credentials.</li>
+          <li>Define retention, recovery point objective, and recovery time objective.</li>
+          <li>Run and document a restore test against a clean database before offering restore controls.</li>
+          <li>Restrict backup download and restore operations to an audited operational workflow.</li>
+        </ul>
+        <Button variant="link" asChild className="mt-4 h-auto p-0"><Link to="/super-admin/health">Review system health <ExternalLink className="ml-1 h-3 w-3" /></Link></Button>
+      </section>
     </div>
   );
 }

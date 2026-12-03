@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { usersApi, reportsApi } from "@/services/api";
+import { usersApi, gradesApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { LoadingState, EmptyState, ErrorState } from "@/components/feedback/Feedback";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { Download, FileText } from "lucide-react";
 import type { Student, Parent } from "@/types/api";
+import type { ReportCardRecord } from "@/types/api";
 
 export function ParentReportCards() {
   const [selectedChildId, setSelectedChildId] = useState("");
@@ -45,15 +46,15 @@ export function ParentReportCards() {
 
   const selectedChild = children.find((c: Student) => c.id === selectedChildId);
 
-  // Fetch grade report to build report card entries
+  // Fetch only published report card snapshots within the verified parent-child scope.
   const {
-    data: gradeReport,
+    data: reportCards,
     isLoading: reportLoading,
     error: reportError,
     refetch: refetchReport,
   } = useQuery({
-    queryKey: ["parent-report-card", selectedChildId],
-    queryFn: () => reportsApi.getStudentGradeReport(selectedChildId),
+    queryKey: ["parent-report-cards", selectedChildId],
+    queryFn: () => gradesApi.getReportCards({ studentId: selectedChildId, status: "PUBLISHED", take: 100 }),
     enabled: !!selectedChildId,
   });
 
@@ -79,14 +80,7 @@ export function ParentReportCards() {
 
   const childName = `${selectedChild.user?.firstName ?? ""} ${selectedChild.user?.lastName ?? ""}`.trim();
 
-  // Build a list of semesters / terms from the report data
-  const semesterSummaries = (gradeReport as any)?.semesterSummaries
-    ?? (gradeReport as any)?.terms
-    ?? (gradeReport as any)?.semesters
-    ?? [];
-
-  const academicYear = (gradeReport as any)?.academicYear
-    ?? selectedChild.class?.academicYear;
+  const cards = reportCards?.data ?? [];
 
   return (
     <>
@@ -115,7 +109,7 @@ export function ParentReportCards() {
         <LoadingState message="Loading report cards..." />
       ) : reportError ? (
         <ErrorState message="Failed to load report cards." onRetry={refetchReport} />
-      ) : semesterSummaries.length === 0 ? (
+      ) : cards.length === 0 ? (
         <EmptyState
           title="No report cards available"
           description="Report cards will appear here once results are published for completed semesters."
@@ -123,47 +117,43 @@ export function ParentReportCards() {
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {semesterSummaries.map((semester: any, idx: number) => {
-            const semesterLabel = semester.semesterName ?? semester.name ?? `Semester ${idx + 1}`;
-            const year = semester.year ?? academicYear?.name ?? "";
-            const average = semester.averagePercentage ?? semester.average;
-            const isPublished = semester.isPublished ?? true;
-
+          {cards.map((card: ReportCardRecord) => {
+            const snapshot = card.resultSnapshot as Record<string, any> | null | undefined;
             return (
-              <Card key={semester.semesterId ?? semester.id ?? idx}>
+              <Card key={card.id}>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                   <CardTitle className="text-base font-semibold flex items-center gap-2">
                     <FileText className="h-4 w-4 text-green-600" />
-                    {semesterLabel}
+                    {snapshot?.semester?.name ?? card.term}
                   </CardTitle>
-                  {isPublished ? (
-                    <Badge variant="default">Published</Badge>
-                  ) : (
-                    <Badge variant="secondary">Draft</Badge>
-                  )}
+                  <Badge variant="default">Published</Badge>
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-gray-500 mb-1">
-                    Academic Year: <span className="font-medium text-gray-700">{year || "—"}</span>
+                    Academic Year: <span className="font-medium text-gray-700">{snapshot?.academicYear?.name ?? "—"}</span>
                   </p>
-                  {average != null && (
+                  {snapshot?.overallScore != null && (
                     <p className="text-sm text-gray-500 mb-3">
-                      Overall Average:{" "}
-                      <span className="font-medium text-gray-700">{average.toFixed(1)}%</span>
+                      Overall Average: <span className="font-medium text-gray-700">{Number(snapshot.overallScore).toFixed(1)}%</span>
                     </p>
                   )}
+                  {card.teacherComment && <p className="mb-2 text-sm"><strong>Teacher:</strong> {card.teacherComment}</p>}
+                  {card.principalComment && <p className="mb-2 text-sm"><strong>Principal:</strong> {card.principalComment}</p>}
+                  <ul className="space-y-1 border-t pt-3 text-sm">
+                    {(Array.isArray(snapshot?.subjects) ? snapshot.subjects : []).map((subject: any) => (
+                      <li key={subject.subjectId} className="flex justify-between gap-3">
+                        <span>{subject.subjectName}</span><span>{subject.percentage}% · {subject.grade}</span>
+                      </li>
+                    ))}
+                  </ul>
                   <Button
                     variant="outline"
                     size="sm"
                     className="w-full mt-2"
-                    disabled={!isPublished}
-                    onClick={() => {
-                      // Report cards are not yet downloadable via a dedicated endpoint.
-                      // This button is intentionally disabled until the backend exposes a PDF export.
-                    }}
+                    onClick={() => window.print()}
                   >
                     <Download className="mr-2 h-4 w-4" />
-                    {isPublished ? "Download PDF" : "Not yet available"}
+                    Print / Save PDF
                   </Button>
                 </CardContent>
               </Card>

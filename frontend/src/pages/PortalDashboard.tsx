@@ -107,7 +107,7 @@ export function PortalDashboard() {
   const [activePanel, setActivePanel] = useState<"overview" | "activity">("overview");
   const role = user?.role;
   const admin = useDashboardOverview({ schoolId: user?.schoolId }, role === "ADMIN");
-  const teacher = useTeacherDashboard({ schoolId: user?.schoolId }, role === "TEACHER");
+  const teacher = useTeacherDashboard(role === "TEACHER");
   const student = useStudentDashboard(role === "STUDENT");
   const parent = useParentDashboard(role === "PARENT");
   const query = role === "ADMIN" ? admin : role === "TEACHER" ? teacher : role === "STUDENT" ? student : parent;

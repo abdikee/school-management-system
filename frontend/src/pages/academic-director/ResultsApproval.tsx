@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { resultsApi } from "@/services/api";
+import type { SemesterResultRecord } from "@/types/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ConfirmDialog, StatusBadge } from "@/components/feedback/Feedback";
 import { DataTable, type Column } from "@/components/tables/DataTable";
@@ -18,28 +20,35 @@ interface ResultRow {
 
 type ConfirmAction = { type: "approve" | "reject"; id: string } | null;
 
-const SAMPLE_ROWS: ResultRow[] = [];
-
 export function AcademicDirectorResultsApproval() {
   const queryClient = useQueryClient();
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
+  const { data: results, isLoading, isError, refetch } = useQuery({
+    queryKey: ["academic-director-results", "UNDER_REVIEW"],
+    queryFn: () => resultsApi.getSemesterResults({ status: "UNDER_REVIEW", page: 1, limit: 100 }),
+  });
+  const rows: ResultRow[] = (results?.data ?? []).map((result: SemesterResultRecord) => ({
+    id: result.id,
+    className: result.class?.name ?? result.gradeLevel?.name ?? "—",
+    semester: result.semester?.name ?? "—",
+    submittedBy: [result.calculatedBy?.firstName, result.calculatedBy?.lastName].filter(Boolean).join(" ") || "—",
+    submittedAt: result.calculatedAt ? new Date(result.calculatedAt).toLocaleString() : "—",
+    status: result.status,
+  }));
 
   const approveMutation = useMutation({
-    mutationFn: async (_id: string) => {
-      // placeholder — connect to results approval API when available
-    },
+    mutationFn: (id: string) => resultsApi.approveSemesterResult(id),
     onSuccess: () => {
       toast.success("Results approved");
       queryClient.invalidateQueries({ queryKey: ["academic-director-results"] });
+      queryClient.invalidateQueries({ queryKey: ["student-grade-report"] });
       setConfirmAction(null);
     },
     onError: () => toast.error("Failed to approve results"),
   });
 
   const rejectMutation = useMutation({
-    mutationFn: async (_id: string) => {
-      // placeholder — connect to results approval API when available
-    },
+    mutationFn: (id: string) => resultsApi.reviewSemesterResult(id, "REJECT"),
     onSuccess: () => {
       toast.success("Results rejected");
       queryClient.invalidateQueries({ queryKey: ["academic-director-results"] });
@@ -58,7 +67,7 @@ export function AcademicDirectorResultsApproval() {
       header: "Status",
       render: (value) => (
         <StatusBadge
-          status={value === "approved" ? "approved" : value === "rejected" ? "rejected" : "pending"}
+          status={String(value).toUpperCase() === "APPROVED" ? "approved" : String(value).toUpperCase() === "REJECTED" ? "rejected" : "pending"}
           label={value}
         />
       ),
@@ -72,7 +81,14 @@ export function AcademicDirectorResultsApproval() {
         description="Review and approve or reject submitted class results"
       />
 
-      {SAMPLE_ROWS.length === 0 ? (
+      {isLoading ? (
+        <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">Loading results awaiting review…</div>
+      ) : isError ? (
+        <div className="rounded-lg border p-8 text-center">
+          <p className="text-sm text-destructive">Unable to load results awaiting review.</p>
+          <Button className="mt-3" variant="outline" onClick={() => refetch()}>Try again</Button>
+        </div>
+      ) : rows.length === 0 ? (
         <EmptyState
           title="No results pending approval"
           description="Results submitted for approval will appear here"
@@ -80,7 +96,7 @@ export function AcademicDirectorResultsApproval() {
         />
       ) : (
         <DataTable
-          data={SAMPLE_ROWS}
+          data={rows}
           columns={columns}
           keyExtractor={(r) => r.id}
           emptyMessage="No results pending approval"

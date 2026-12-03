@@ -1,96 +1,128 @@
 import { useQuery } from "@tanstack/react-query";
-import { reportsApi } from "@/services/api";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard, StatCardProps } from "@/components/charts/Charts";
-import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
-import { Users, ClipboardList, Award, FileText, Calendar, TrendingUp } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
+import { Award, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileText, RefreshCw, Users } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { StatCard, type StatCardProps } from "@/components/charts/Charts";
+import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/feedback/Feedback";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { reportsApi } from "@/services/api";
+
+const formatDate = (value: string) => new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "Africa/Addis_Ababa" });
 
 export function TeacherDashboard() {
-  const { data: dashboard, isLoading } = useQuery({
-    queryKey: ["teacher-dashboard"],
+  const dashboard = useQuery({
+    queryKey: ["reports", "dashboard", "teacher"],
     queryFn: () => reportsApi.getTeacherDashboard(),
-    staleTime: 2 * 60 * 1000,
+    staleTime: 60_000,
   });
 
-  if (isLoading) {
-    return <LoadingState message="Loading dashboard..." />;
+  if (dashboard.isLoading) return <LoadingState message="Loading your teaching dashboard..." />;
+  if (dashboard.error || !dashboard.data) {
+    return <ErrorState message="Could not load your assigned classes and teaching activity" onRetry={() => void dashboard.refetch()} />;
   }
 
+  const data = dashboard.data;
   const stats: StatCardProps[] = [
-    {
-      title: "My Students",
-      value: dashboard?.counts?.students || 0,
-      icon: <Users className="h-6 w-6" />,
-      color: "green",
-    },
-    {
-      title: "My Classes",
-      value: dashboard?.counts?.classes || 0,
-      icon: <ClipboardList className="h-6 w-6" />,
-      color: "blue",
-    },
-    {
-      title: "Attendance Rate",
-      value: `${dashboard?.attendance?.rate || 0}%`,
-      icon: <Award className="h-6 w-6" />,
-      color: "violet",
-    },
+    { title: "Assigned students", value: data.counts?.students ?? 0, icon: <Users className="h-6 w-6" />, color: "green" },
+    { title: "Classes", value: data.counts?.classes ?? 0, icon: <ClipboardList className="h-6 w-6" />, color: "blue" },
+    { title: "Subjects", value: data.counts?.subjects ?? 0, icon: <BookOpen className="h-6 w-6" />, color: "violet" },
+    { title: "Pending marks", value: data.counts?.pendingMarks ?? 0, icon: <Award className="h-6 w-6" />, color: "amber" },
+    { title: "Attendance sessions today", value: data.counts?.todayAttendanceSessions ?? 0, icon: <ClipboardCheck className="h-6 w-6" />, color: "cyan" },
+    { title: "Attendance rate · 30 days", value: `${data.attendance?.rate ?? 0}%`, icon: <CalendarDays className="h-6 w-6" />, color: "pink" },
   ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Teacher Dashboard"
-        description="Overview of your classes, students, and upcoming tasks"
+        description="Your assigned classes, timetable, attendance, assessment work, and student progress"
+        action={<Button variant="outline" onClick={() => void dashboard.refetch()} disabled={dashboard.isFetching}><RefreshCw className={`mr-2 h-4 w-4 ${dashboard.isFetching ? "animate-spin" : ""}`} />Refresh</Button>}
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {stats.map((stat, index) => (
-          <StatCard key={index} {...stat} />
-        ))}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {stats.map((stat) => <StatCard key={stat.title} {...stat} />)}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Link to="/teacher/classes">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <Users className="h-8 w-8 text-green-600" />
-            <span className="font-medium">My Classes</span>
-            <span className="text-sm text-gray-500">View assigned classes</span>
-          </Button>
-        </Link>
-        <Link to="/teacher/attendance">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <ClipboardList className="h-8 w-8 text-blue-600" />
-            <span className="font-medium">Attendance</span>
-            <span className="text-sm text-gray-500">Mark attendance</span>
-          </Button>
-        </Link>
-        <Link to="/teacher/marks">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <Award className="h-8 w-8 text-amber-600" />
-            <span className="font-medium">Marks Entry</span>
-            <span className="text-sm text-gray-500">Enter student grades</span>
-          </Button>
-        </Link>
-        <Link to="/teacher/assignments">
-          <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2 text-left">
-            <FileText className="h-8 w-8 text-violet-600" />
-            <span className="font-medium">Assignments</span>
-            <span className="text-sm text-gray-500">Create & manage</span>
-          </Button>
-        </Link>
-      </div>
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle>Today’s timetable</CardTitle></CardHeader>
+          <CardContent>
+            {data.todayTimetable?.length ? (
+              <ul className="divide-y">
+                {data.todayTimetable.map((entry) => (
+                  <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                    <div><p className="font-medium">{entry.startTime}–{entry.endTime} · {entry.subject.name}</p><p className="text-sm text-muted-foreground">{entry.class.name}{entry.room ? ` · Room ${entry.room}` : ""}</p></div>
+                    <Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/classes">Class details</Link></Button>
+                  </li>
+                ))}
+              </ul>
+            ) : <EmptyState title="No timetable entries for today" description="Your assigned timetable will appear here when it is configured." illustration="calendar" />}
+          </CardContent>
+        </Card>
 
-      <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Today's Schedule</h3>
-        <EmptyState
-          title="No classes scheduled today"
-          description="Your timetable will appear here"
-          illustration="calendar"
-        />
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Attendance sessions</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/attendance">Manage attendance</Link></Button></CardHeader>
+          <CardContent>
+            {data.todaySessions?.length ? (
+              <ul className="divide-y">
+                {data.todaySessions.map((session) => (
+                  <li key={session.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div><p className="font-medium">{session.class.name}{session.subject ? ` · ${session.subject.name}` : ""}</p><p className="text-sm text-muted-foreground">{new Date(session.startTime).toLocaleTimeString(undefined, { timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit" })}–{new Date(session.endTime).toLocaleTimeString(undefined, { timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit" })} · {session.status === "OPEN" ? "Open for attendance" : session.status.toLowerCase()}</p></div>
+                    <StatusBadge status={session.status === "OPEN" ? "active" : session.status === "CLOSED" ? "inactive" : "warning"} label={session.status} />
+                  </li>
+                ))}
+              </ul>
+            ) : <EmptyState title="No sessions scheduled today" description="Attendance sessions assigned to you will appear here." illustration="calendar" />}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Assigned classes and subjects</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/classes">Open classes</Link></Button></CardHeader>
+          <CardContent>
+            {data.classSubjects?.length || data.assignedClasses?.length ? (
+              <div className="space-y-3">
+                {data.classSubjects?.map((assignment) => <div key={assignment.id} className="flex items-center justify-between rounded-md border p-3"><div><p className="font-medium">{assignment.class.name} · {assignment.subject.name}</p><p className="text-sm text-muted-foreground">{assignment.class.gradeLevel.name}{assignment.subject.code ? ` · ${assignment.subject.code}` : ""}</p></div></div>)}
+                {data.assignedClasses?.filter((assignedClass) => !data.classSubjects?.some((assignment) => assignment.class.id === assignedClass.id)).map((assignedClass) => <div key={assignedClass.id} className="rounded-md border p-3"><p className="font-medium">{assignedClass.name}</p><p className="text-sm text-muted-foreground">{assignedClass.gradeLevel.name} · Homeroom</p></div>)}
+              </div>
+            ) : <EmptyState title="No classes assigned" description="Your class and subject assignments will appear after they are approved and published." illustration="users" />}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Upcoming assessments</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/assignments">Manage assignments</Link></Button></CardHeader>
+          <CardContent>
+            {data.upcomingAssessments?.length ? <ul className="divide-y">{data.upcomingAssessments.map((assessment) => <li key={assessment.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{assessment.name}</p><p className="text-sm text-muted-foreground">{assessment.type.name} · {assessment.classSubject.class.name} · {assessment.classSubject.subject.name}</p></div><time className="text-sm text-muted-foreground" dateTime={assessment.date}>{formatDate(assessment.date)}</time></li>)}</ul> : <EmptyState title="No upcoming assessments" description="Assessments you create for assigned classes will appear here." illustration="document" />}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Upcoming examinations</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/assessments">View assessments</Link></Button></CardHeader>
+          <CardContent>
+            {data.upcomingExaminations?.length ? <ul className="divide-y">{data.upcomingExaminations.map((exam) => <li key={exam.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{exam.examination.name} · {exam.subject.name}</p><p className="text-sm text-muted-foreground">{exam.classSubject.class.name}{exam.room ? ` · Room ${exam.room}` : ""} · {exam.startTime}–{exam.endTime}</p></div><time className="text-sm text-muted-foreground" dateTime={exam.date}>{formatDate(exam.date)}</time></li>)}</ul> : <EmptyState title="No upcoming examinations" description="Published examination schedules for your subjects will appear here." illustration="calendar" />}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Student progress</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/progress">View progress</Link></Button></CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap items-baseline gap-2"><span className="text-3xl font-bold">{data.progress?.studentsWithPublishedMarks ?? 0}</span><span className="text-muted-foreground">of {data.progress?.students ?? data.counts?.students ?? 0} assigned students have published marks</span></div>
+            <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Published mark coverage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={data.progress?.coverageRate ?? 0}><div className="h-full bg-primary transition-all" style={{ width: `${data.progress?.coverageRate ?? 0}%` }} /></div>
+            <p className="mt-2 text-sm text-muted-foreground">Coverage {data.progress?.coverageRate ?? 0}% · {data.counts?.pendingMarks ?? 0} marks still need submission or review.</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Quick actions</CardTitle></CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <Button variant="outline" asChild><Link to="/teacher/attendance"><ClipboardCheck className="mr-2 h-4 w-4" />Record attendance</Link></Button>
+            <Button variant="outline" asChild><Link to="/teacher/marks"><Award className="mr-2 h-4 w-4" />Enter marks</Link></Button>
+            <Button variant="outline" asChild><Link to="/teacher/assignments"><FileText className="mr-2 h-4 w-4" />Manage assignments</Link></Button>
+            <Button variant="outline" asChild><Link to="/teacher/reports"><CalendarDays className="mr-2 h-4 w-4" />View reports</Link></Button>
+          </CardContent>
+        </Card>
       </div>
+      <p className="text-xs text-muted-foreground">Updated {data.checkedAt ? new Date(data.checkedAt).toLocaleString() : "just now"}</p>
     </div>
   );
 }

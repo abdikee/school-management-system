@@ -1,7 +1,5 @@
-import { ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { useAuthStore } from "@/context/AuthContext";
+import { useLogout } from "@/hooks/useAuth";
 import {
   Menu,
   Bell,
@@ -30,8 +28,7 @@ interface HeaderProps {
 }
 
 export function Header({ onMenuClick, user }: HeaderProps) {
-  const navigate = useNavigate();
-  const { clearAuth } = useAuthStore();
+  const logoutMutation = useLogout();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
@@ -54,8 +51,7 @@ export function Header({ onMenuClick, user }: HeaderProps) {
   }, []);
 
   const handleLogout = () => {
-    clearAuth();
-    navigate("/login");
+    logoutMutation.mutate();
   };
 
   const getRoleLabel = (role: string) => {
@@ -234,11 +230,12 @@ export function Header({ onMenuClick, user }: HeaderProps) {
               <div className="border-t border-gray-200 dark:border-gray-700 my-2" />
               <button
                 onClick={handleLogout}
-                className="flex items-center gap-2 w-full px-4 py-2 text-sm text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+                disabled={logoutMutation.isPending}
+                className="flex items-center gap-2 w-full px-4 py-2 text-sm text-red-600 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60 dark:hover:bg-gray-700"
                 role="menuitem"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
-                Sign out
+                {logoutMutation.isPending ? "Signing out…" : "Sign out"}
               </button>
             </div>
           )}

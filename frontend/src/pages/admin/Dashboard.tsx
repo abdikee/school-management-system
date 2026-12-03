@@ -2,21 +2,20 @@ import { useQuery } from "@tanstack/react-query";
 import { reportsApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard } from "@/components/charts/Charts";
-import { LoadingState, EmptyState } from "@/components/feedback/Feedback";
+import { LoadingState, EmptyState, ErrorState } from "@/components/feedback/Feedback";
 import { Users, GraduationCap, Award, DollarSign, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 
 export function AdminDashboard() {
-  const { data: overview, isLoading } = useQuery({
+  const { data: overview, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["admin-dashboard"],
     queryFn: () => reportsApi.getDashboardOverview(),
     staleTime: 2 * 60 * 1000,
   });
 
-  if (isLoading) {
-    return <LoadingState message="Loading dashboard..." />;
-  }
+  if (isLoading) return <LoadingState message="Loading dashboard..." />;
+  if (error || !overview) return <ErrorState message="Could not load school metrics." onRetry={() => void refetch()} />;
 
   const stats: Array<{ title: string; value: string | number; icon: React.ReactNode; color: "green" | "blue" | "amber" | "red" | "violet" | "pink" | "cyan" | "lime"; change?: number; changeLabel?: string }> = [
     {
@@ -24,32 +23,24 @@ export function AdminDashboard() {
       value: overview?.counts?.students || 0,
       icon: <GraduationCap className="h-6 w-6" />,
       color: "green",
-      change: 5,
-      changeLabel: "vs last month",
     },
     {
       title: "Total Teachers",
       value: overview?.counts?.teachers || 0,
       icon: <Users className="h-6 w-6" />,
       color: "blue",
-      change: 2,
-      changeLabel: "vs last month",
     },
     {
       title: "Total Classes",
       value: overview?.counts?.classes || 0,
       icon: <Award className="h-6 w-6" />,
       color: "violet",
-      change: 0,
-      changeLabel: "vs last month",
     },
     {
       title: "Revenue This Month",
       value: `ETB ${(overview?.finance?.collectedAmount || 0).toLocaleString()}`,
       icon: <DollarSign className="h-6 w-6" />,
       color: "amber",
-      change: 12,
-      changeLabel: "vs last month",
     },
   ];
 
@@ -58,6 +49,7 @@ export function AdminDashboard() {
       <PageHeader
         title="Admin Dashboard"
         description="Overview of school metrics and key indicators"
+        action={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}>{isFetching ? "Refreshing…" : "Refresh"}</Button>}
       />
 
       {/* Stats Grid */}
@@ -102,7 +94,7 @@ export function AdminDashboard() {
       {/* Recent Activity */}
       <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Recent Activity</h3>
-        {overview?.recentEnrollments?.length > 0 ? (
+        {overview.recentEnrollments?.length ? (
           <div className="space-y-3">
             {overview.recentEnrollments.slice(0, 5).map((enrollment: any, index: number) => (
               <div key={index} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
@@ -111,11 +103,11 @@ export function AdminDashboard() {
                     <GraduationCap className="h-5 w-5 text-green-600" />
                   </div>
                   <div>
-                    <p className="font-medium text-gray-900 dark:text-white">{enrollment.studentName || "New Student"}</p>
-                    <p className="text-sm text-gray-500">{enrollment.className || "Class"} • {enrollment.action || "Enrolled"}</p>
+                    <p className="font-medium text-gray-900 dark:text-white">{enrollment.user?.firstName} {enrollment.user?.lastName}</p>
+                    <p className="text-sm text-gray-500">{enrollment.class?.name || "No class assigned"} · Enrolled</p>
                   </div>
                 </div>
-                <span className="text-sm text-gray-500">{enrollment.date || "Just now"}</span>
+                <time className="text-sm text-gray-500" dateTime={enrollment.enrollmentDate}>{new Date(enrollment.enrollmentDate).toLocaleDateString()}</time>
               </div>
             ))}
           </div>

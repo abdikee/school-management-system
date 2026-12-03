@@ -83,11 +83,15 @@ export class ResultController {
   @ApiOperation({ summary: 'Get semester result statistics for dashboard' })
   @ApiQuery({ name: 'academicYearId', required: false })
   @ApiQuery({ name: 'semesterId', required: false })
+  @ApiQuery({ name: 'classId', required: false })
+  @ApiQuery({ name: 'gradeLevelId', required: false })
   async getSemesterResultStatistics(
     @Query('academicYearId') academicYearId?: string,
     @Query('semesterId') semesterId?: string,
+    @Query('classId') classId?: string,
+    @Query('gradeLevelId') gradeLevelId?: string,
   ) {
-    return this.resultService.getSemesterResultStatistics(academicYearId, semesterId);
+    return this.resultService.getSemesterResultStatistics(academicYearId, semesterId, classId, gradeLevelId);
   }
 
   @Get('semester/:id')
@@ -202,6 +206,17 @@ export class ResultController {
     @CurrentUser('role') userRole: UserRole,
   ) {
     return this.resultService.getAnnualResultById(id, userId, userRole);
+  }
+
+  @Get('transcript/:studentId')
+  @Roles('ADMIN', 'SUPER_ADMIN', 'PRINCIPAL', 'VICE_PRINCIPAL', 'ACADEMIC_DIRECTOR', 'REGISTRAR', 'TEACHER', 'HOMEROOM_TEACHER', 'STUDENT', 'PARENT')
+  @ApiOperation({ summary: 'Generate a transcript from published annual results' })
+  async getTranscript(
+    @Param('studentId') studentId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') userRole: UserRole,
+  ) {
+    return this.resultService.getTranscript(studentId, userId, userRole);
   }
 
   @Patch('annual/:id/review')

@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { format } from 'date-fns';
-import { Search, Eye, RefreshCw, ChevronLeft, ChevronRight, CheckCircle, XCircle, ArrowLeft, ArrowRight, History } from 'lucide-react';
+import { Search, Eye, RefreshCw, ChevronLeft, ChevronRight, CheckCircle, XCircle, ArrowLeft, ArrowRight, History, Send } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface ReviewerQueueFilters {
@@ -25,6 +25,8 @@ interface ReviewerQueueFilters {
 
 interface ReviewQueueRow {
   id: string;
+  examinationId: string;
+  scheduleId: string;
   studentId: string;
   studentName: string;
   studentIdNumber: string;
@@ -55,10 +57,10 @@ export function ExamCoordinatorReviewerQueue() {
     limit: 20,
   });
   const [selectedItem, setSelectedItem] = useState<ReviewQueueItem | null>(null);
+  const [historyItem, setHistoryItem] = useState<ReviewQueueItem | null>(null);
   const [isReviewDialogOpen, setIsReviewDialogOpen] = useState(false);
   const [reviewAction, setReviewAction] = useState<'APPROVE' | 'RETURN'>('APPROVE');
   const [reviewReason, setReviewReason] = useState('');
-  const [reviewScore, setReviewScore] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<'pending' | 'reviewed'>('pending');
 
   // Fetch examinations for filter
@@ -77,8 +79,14 @@ export function ExamCoordinatorReviewerQueue() {
         take: filters.limit || 20,
         examinationId: filters.examinationId,
         teacherId: filters.teacherId,
+        status: activeTab === 'pending' ? 'pending' : 'reviewed',
       });
     },
+  });
+  const { data: historyResponse, isLoading: historyLoading, error: historyError } = useQuery({
+    queryKey: ['mark-history', historyItem?.examinationId, historyItem?.scheduleId, historyItem?.studentId],
+    queryFn: () => examinationApi.getMarkHistory(historyItem!.examinationId, { scheduleId: historyItem!.scheduleId, studentId: historyItem!.studentId, take: 50 }),
+    enabled: !!historyItem,
   });
 
   // Review marks mutation
@@ -91,11 +99,18 @@ export function ExamCoordinatorReviewerQueue() {
       setIsReviewDialogOpen(false);
       setSelectedItem(null);
       setReviewReason('');
-      setReviewScore(null);
     },
     onError: (error: Error) => {
       toast.error(error.message || `Failed to ${reviewAction.toLowerCase()} marks`);
     },
+  });
+  const publishMutation = useMutation({
+    mutationFn: (data: { examinationId: string; scheduleId: string }) => examinationApi.publishMarks(data.examinationId, data.scheduleId),
+    onSuccess: (result) => {
+      toast.success(`${result.count} approved mark(s) published`);
+      queryClient.invalidateQueries({ queryKey: ['reviewer-queue'] });
+    },
+    onError: (error: Error) => toast.error(error.message || 'Failed to publish marks'),
   });
 
   const handleExaminationChange = (examinationId: string) => {
@@ -110,19 +125,16 @@ export function ExamCoordinatorReviewerQueue() {
     setSelectedItem(item);
     setReviewAction(action);
     setIsReviewDialogOpen(true);
-    if (action === 'RETURN') {
-      setReviewScore(item.score);
-    }
   };
 
   const handleReviewSubmit = () => {
     if (!selectedItem) return;
 
-    const examinationId = selectedItem.examinationId || '';
-    const scheduleId = selectedItem.classSubjectId || '';
+    const examinationId = selectedItem.examinationId;
+    const scheduleId = selectedItem.scheduleId;
 
-    if (reviewAction === 'RETURN' && (!reviewReason.trim() || reviewScore === null)) {
-      toast.error('Reason and adjusted score are required when returning for correction');
+    if (reviewAction === 'RETURN' && !reviewReason.trim()) {
+      toast.error('A reason is required when returning marks for correction');
       return;
     }
 
@@ -132,7 +144,6 @@ export function ExamCoordinatorReviewerQueue() {
       action: reviewAction,
       studentId: selectedItem.studentId,
       reason: reviewReason,
-      newScore: reviewScore ?? undefined,
     });
   };
 
@@ -180,6 +191,16 @@ export function ExamCoordinatorReviewerQueue() {
           <Button
             variant="ghost"
             size="icon"
+            onClick={() => publishMutation.mutate({ examinationId: row.examinationId, scheduleId: row.scheduleId })}
+            className="text-purple-600 hover:text-purple-700"
+            title="Publish approved marks"
+            disabled={row.markStatus !== 'APPROVED' || publishMutation.isPending}
+          >
+            <Send className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => openReviewDialog(row as unknown as ReviewQueueItem, 'APPROVE')}
             className="text-green-600 hover:text-green-700"
             title="Approve"
@@ -200,9 +221,7 @@ export function ExamCoordinatorReviewerQueue() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => {
-              // View mark history
-            }}
+              onClick={() => setHistoryItem(row as unknown as ReviewQueueItem)}
             className="text-blue-600 hover:text-blue-700"
             title="View History"
           >
@@ -215,6 +234,8 @@ export function ExamCoordinatorReviewerQueue() {
 
   const rows: ReviewQueueRow[] = queue.map((item) => ({
     id: item.id,
+    examinationId: item.examinationId,
+    scheduleId: item.scheduleId,
     studentId: item.studentId,
     studentName: item.student
       ? `${item.student.user?.firstName || ''} ${item.student.user?.lastName || ''}`.trim()
@@ -226,7 +247,7 @@ export function ExamCoordinatorReviewerQueue() {
     className: item.classSubject?.class?.name || '—',
     score: item.score,
     gradedBy: item.gradedBy
-      ? `${item.gradedBy.firstName} ${item.gradedBy.lastName}`.trim()
+      ? `${item.gradedBy.user?.firstName || ''} ${item.gradedBy.user?.lastName || ''}`.trim()
       : '—',
     gradedAt: item.gradedAt || item.createdAt,
     feedback: item.feedback || '—',
@@ -235,7 +256,7 @@ export function ExamCoordinatorReviewerQueue() {
 
   // Filter for pending vs reviewed
   const pendingRows = rows.filter(r => r.markStatus === 'SUBMITTED' || r.markStatus === 'RETURNED');
-  const reviewedRows = rows.filter(r => r.markStatus === 'APPROVED' || r.markStatus === 'PUBLISHED');
+  const reviewedRows = rows.filter(r => r.markStatus === 'APPROVED' || r.markStatus === 'PUBLISHED' || r.markStatus === 'RETURNED');
 
   const displayRows = activeTab === 'pending' ? pendingRows : reviewedRows;
 
@@ -363,7 +384,7 @@ export function ExamCoordinatorReviewerQueue() {
             ) : (
               <DataTable
                 data={displayRows}
-                columns={columns.filter(c => c.key !== 'actions')}
+                columns={columns}
                 keyExtractor={(r) => r.id}
                 searchPlaceholder="Search reviewed marks..."
                 emptyMessage="No reviewed marks found"
@@ -420,19 +441,6 @@ export function ExamCoordinatorReviewerQueue() {
               {reviewAction === 'RETURN' && (
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="reviewScore">Adjusted Score *</Label>
-                    <Input
-                      id="reviewScore"
-                      type="number"
-                      min="0"
-                      step="0.5"
-                      value={reviewScore ?? ''}
-                      onChange={(e) => setReviewScore(e.target.value ? parseFloat(e.target.value) : null)}
-                      placeholder="Enter corrected score"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
                     <Label htmlFor="reviewReason">Reason for Return *</Label>
                     <Input
                       id="reviewReason"
@@ -459,7 +467,7 @@ export function ExamCoordinatorReviewerQueue() {
             </div>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => { setIsReviewDialogOpen(false); setSelectedItem(null); setReviewReason(''); setReviewScore(null); }}>
+            <Button type="button" variant="outline" onClick={() => { setIsReviewDialogOpen(false); setSelectedItem(null); setReviewReason(''); }}>
               Cancel
             </Button>
             <Button
@@ -471,6 +479,26 @@ export function ExamCoordinatorReviewerQueue() {
               {reviewMutation.isPending ? 'Processing...' : reviewAction === 'APPROVE' ? 'Approve' : 'Return for Correction'}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!historyItem} onOpenChange={(open) => !open && setHistoryItem(null)}>
+        <DialogContent className="max-w-xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Mark change history</DialogTitle>
+            <DialogDescription>Recorded mark and review changes for {historyItem?.studentName}.</DialogDescription>
+          </DialogHeader>
+          {historyLoading ? <p className="py-6 text-sm text-muted-foreground">Loading history…</p> : historyError ? <p role="alert" className="py-6 text-sm text-destructive">Could not load mark history.</p> : (historyResponse?.data?.length ?? 0) === 0 ? <p className="py-6 text-sm text-muted-foreground">No changes have been recorded.</p> : (
+            <ol className="space-y-3 py-4">
+              {historyResponse?.data?.map((entry) => (
+                <li key={entry.id} className="rounded-md border p-3 text-sm">
+                  <div className="flex justify-between gap-3"><strong>{entry.previousStatus || '—'} → {entry.newStatus || '—'}</strong><time>{format(new Date(entry.createdAt), 'MMM d, yyyy HH:mm')}</time></div>
+                  <p>Score: {entry.previousScore ?? '—'} → {entry.newScore ?? '—'}</p>
+                  {entry.reason && <p className="text-muted-foreground">{entry.reason}</p>}
+                </li>
+              ))}
+            </ol>
+          )}
         </DialogContent>
       </Dialog>
     </div>

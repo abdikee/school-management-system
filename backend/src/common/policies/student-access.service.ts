@@ -12,6 +12,7 @@ export class StudentAccessService {
     studentId: string,
   ): Promise<void> {
     const adminRoles = new Set<UserRole>([
+      UserRole.ADMIN,
       UserRole.SUPER_ADMIN,
       UserRole.PRINCIPAL,
       UserRole.VICE_PRINCIPAL,
@@ -26,7 +27,7 @@ export class StudentAccessService {
       return;
     }
 
-    if (role === UserRole.TEACHER) {
+    if (role === UserRole.TEACHER || role === UserRole.HOMEROOM_TEACHER) {
       const teacher = await this.prisma.teacher.findFirst({
         where: {
           userId,
@@ -52,10 +53,7 @@ export class StudentAccessService {
       const parent = await this.prisma.parent.findFirst({
         where: {
           userId,
-          OR: [
-            { students: { some: { id: studentId } } },
-            { parentRelations: { some: { studentId } } },
-          ],
+          parentRelations: { some: { studentId, isVerified: true } },
         },
         select: { id: true },
       });

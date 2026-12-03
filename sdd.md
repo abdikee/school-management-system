@@ -537,7 +537,13 @@ AnnualResult
   -> calculation policy version
 ```
 
-The current repository has assessment and grade records. Semester and annual result entities should be added as separate persisted snapshots when result approval and publication are implemented.
+Semester and annual results are separate persisted snapshots. Student and parent views must return only results with `PUBLISHED` status; draft, reviewed, and approved-but-unpublished result data remain staff-only.
+
+### 8.5.1 Student assignments
+
+Student assignments are formative work, separate from official assessment marks and published results. Each assignment belongs to a teacher-assigned class subject and remains a draft until explicitly published. Students can see published assignments for their own class and maintain one submission per assignment; late submissions are accepted and flagged, while returned submissions may be revised.
+
+Assignment and submission files are private. Downloads must pass server-side ownership and class-scope checks, and uploads must be type- and size-validated. Teachers may return submitted work with feedback or award formative points up to the assignment maximum; these points must not modify official grades or result snapshots.
 
 ### 8.6 Finance model
 
@@ -693,9 +699,11 @@ Error response:
 | Attendance | `/attendance/sessions`, `/attendance/records`, `/attendance/reports` |
 | Grades | `/grades/assessments`, `/grades/grades`, `/grades/report-cards` |
 | Finance | `/finance/fee-structures`, `/finance/invoices`, `/finance/payments` |
-| Reports | `/reports/dashboard`, `/reports/finance`, `/reports/attendance`, `/reports/grades` |
+| Reports | `/reports/dashboard`, `/reports/dashboard/principal`, `/reports/finance`, `/reports/attendance`, `/reports/grades` |
 | Communication | `/communication/messages`, `/communication/announcements`, `/communication/notifications` |
 | Search | `/search` |
+
+`GET /reports/dashboard/principal` is restricted to principals and always uses the school assigned to the authenticated account; clients cannot select another school.
 
 ### 10.3 Finance API contract
 

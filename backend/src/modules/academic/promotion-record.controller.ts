@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Param,
   Query,
   Body,
@@ -133,6 +134,7 @@ export class PromotionRecordController {
   async approvePromotionRecord(
     @Param('id') id: string,
     @Body('approvalNotes') approvalNotes: string | undefined,
+    @Body('decision') decision: 'PROMOTED' | 'REPEATING' | 'GRADUATED' | undefined,
     @CurrentUser('id') userId: string,
     @CurrentUser('role') userRole: UserRole,
   ) {
@@ -141,6 +143,7 @@ export class PromotionRecordController {
       approvedById: userId,
       userRole,
       approvalNotes,
+      decision,
     });
   }
 
@@ -153,5 +156,37 @@ export class PromotionRecordController {
     @CurrentUser('role') userRole: UserRole,
   ) {
     return this.promotionRecordService.executePromotion(id, userId, userRole);
+  }
+
+  @Get('grade12-eligibility/:studentId/:academicYearId')
+  @Roles('ADMIN', 'PRINCIPAL', 'ACADEMIC_DIRECTOR', 'REGISTRAR', 'STUDENT', 'PARENT')
+  @ApiOperation({ summary: 'Get Grade 12 eligibility checklist' })
+  async getGrade12Eligibility(
+    @Param('studentId') studentId: string,
+    @Param('academicYearId') academicYearId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') userRole: UserRole,
+  ) {
+    return this.promotionRecordService.getGrade12Eligibility(studentId, academicYearId, userId, userRole);
+  }
+
+  @Put('grade12-eligibility')
+  @Roles('ADMIN', 'PRINCIPAL', 'ACADEMIC_DIRECTOR', 'REGISTRAR')
+  @ApiOperation({ summary: 'Update Grade 12 eligibility and external examination registration' })
+  async updateGrade12Eligibility(
+    @Body() input: {
+      studentId: string;
+      academicYearId: string;
+      requiredSubjectsMet: boolean;
+      attendanceMet: boolean;
+      feesCleared: boolean;
+      externalExamRegistered: boolean;
+      externalExamDetails?: object;
+      notes?: string;
+    },
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') userRole: UserRole,
+  ) {
+    return this.promotionRecordService.updateGrade12Eligibility(input, userId, userRole);
   }
 }

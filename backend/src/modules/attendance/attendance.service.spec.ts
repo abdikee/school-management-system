@@ -158,4 +158,60 @@ describe('AttendanceService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  it('records approval history and applies an approved attendance correction atomically', async () => {
+    const correction = {
+      id: 'correction-1',
+      status: CorrectionStatus.PENDING,
+      requestedById: 'requester-1',
+      attendanceId: 'attendance-1',
+      previousStatus: AttendanceStatus.ABSENT,
+      requestedStatus: AttendanceStatus.PRESENT,
+    };
+    const tx = {
+      attendance: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'attendance-1',
+          status: AttendanceStatus.ABSENT,
+          session: null,
+        }),
+        update: jest.fn().mockResolvedValue({ id: 'attendance-1', status: AttendanceStatus.PRESENT }),
+      },
+      attendanceCorrection: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue({
+          ...correction,
+          status: CorrectionStatus.APPROVED,
+          reviewedById: 'reviewer-1',
+        }),
+      },
+    };
+    const prisma = makePrisma();
+    prisma.attendanceCorrection.findUnique.mockResolvedValue(correction);
+    prisma.$transaction.mockImplementation((callback: (transaction: typeof tx) => unknown) =>
+      callback(tx),
+    );
+    const service = new AttendanceService(prisma as unknown as PrismaService);
+
+    await service.reviewCorrection('correction-1', {
+      status: CorrectionStatus.APPROVED,
+      reviewedById: 'reviewer-1',
+      reviewNotes: 'Verified against the class register',
+    });
+
+    expect(tx.attendanceCorrection.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'correction-1', status: CorrectionStatus.PENDING },
+        data: expect.objectContaining({
+          status: CorrectionStatus.APPROVED,
+          reviewedById: 'reviewer-1',
+          reviewNotes: 'Verified against the class register',
+        }),
+      }),
+    );
+    expect(tx.attendance.update).toHaveBeenCalledWith({
+      where: { id: 'attendance-1' },
+      data: { status: AttendanceStatus.PRESENT },
+    });
+  });
 });
