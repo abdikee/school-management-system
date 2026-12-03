@@ -1,7 +1,13 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { LoadingState, ErrorState, EmptyState, StatusBadge } from "@/components/feedback/Feedback";
 import { DataTable, type Column } from "@/components/tables/DataTable";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { attendanceApi } from "@/services/api";
 
 interface StaffAttendanceRow {
@@ -14,9 +20,44 @@ interface StaffAttendanceRow {
 }
 
 export function HRAttendance() {
+  const queryClient = useQueryClient();
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [employeeId, setEmployeeId] = useState("");
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [status, setStatus] = useState("PRESENT");
+  const [checkIn, setCheckIn] = useState("");
+  const [checkOut, setCheckOut] = useState("");
+  const [notes, setNotes] = useState("");
+
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["hr-staff-attendance"],
     queryFn: () => attendanceApi.getStaffAttendances({ take: 100 }),
+  });
+  const { data: employeesData } = useQuery({
+    queryKey: ["attendance", "staff", "employees"],
+    queryFn: () => attendanceApi.getStaffEmployees(),
+  });
+  const recordMutation = useMutation({
+    mutationFn: () => attendanceApi.recordStaffAttendance({
+      employeeId,
+      date,
+      status,
+      checkIn: checkIn ? new Date(checkIn).toISOString() : undefined,
+      checkOut: checkOut ? new Date(checkOut).toISOString() : undefined,
+      notes: notes || undefined,
+    }),
+    onSuccess: () => {
+      toast.success("Staff attendance recorded");
+      queryClient.invalidateQueries({ queryKey: ["hr-staff-attendance"] });
+      setDialogOpen(false);
+      setEmployeeId("");
+      setCheckIn("");
+      setCheckOut("");
+      setNotes("");
+    },
+    onError: (mutationError: any) => {
+      toast.error(mutationError?.response?.data?.message || "Failed to record staff attendance");
+    },
   });
 
   const columns: Column<StaffAttendanceRow>[] = [
@@ -57,7 +98,77 @@ export function HRAttendance() {
       <PageHeader
         title="Staff Attendance"
         description="Daily attendance records for all staff members"
+        action={<Button onClick={() => setDialogOpen(true)}>Record attendance</Button>}
       />
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Record staff attendance</DialogTitle>
+            <DialogDescription>Record a staff member's attendance for a date.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              recordMutation.mutate();
+            }}
+          >
+            <label className="block space-y-1 text-sm font-medium">
+              Employee
+              <select
+                className="w-full rounded-md border border-input bg-background px-3 py-2"
+                value={employeeId}
+                onChange={(event) => setEmployeeId(event.target.value)}
+                required
+              >
+                <option value="">Select an employee</option>
+                {(employeesData?.data ?? []).map((employee: any) => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.firstName} {employee.lastName} ({employee.employeeNumber})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1 text-sm font-medium">
+              Date
+              <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+            </label>
+            <label className="block space-y-1 text-sm font-medium">
+              Status
+              <select
+                className="w-full rounded-md border border-input bg-background px-3 py-2"
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+              >
+                <option value="PRESENT">Present</option>
+                <option value="ABSENT">Absent</option>
+                <option value="LATE">Late</option>
+                <option value="EXCUSED">Excused</option>
+              </select>
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block space-y-1 text-sm font-medium">
+                Check-in
+                <Input type="datetime-local" value={checkIn} onChange={(event) => setCheckIn(event.target.value)} />
+              </label>
+              <label className="block space-y-1 text-sm font-medium">
+                Check-out
+                <Input type="datetime-local" value={checkOut} onChange={(event) => setCheckOut(event.target.value)} />
+              </label>
+            </div>
+            <label className="block space-y-1 text-sm font-medium">
+              Notes
+              <Input value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={500} />
+            </label>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={!employeeId || recordMutation.isPending}>
+                {recordMutation.isPending ? "Saving..." : "Record"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       {rows.length === 0 ? (
         <EmptyState
           title="No attendance records"

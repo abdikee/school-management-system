@@ -419,8 +419,8 @@ function AppRoutes() {
           <Route element={<ProtectedRoute allowedRoles={["HR_OFFICER", "ADMIN", "PRINCIPAL"]} />}>
             <Route path="/hr" element={<HRDashboard />} />
             <Route path="/hr/dashboard" element={<HRDashboard />} />
-            {/* <Route path="/hr/employees" element={<HREmployees />} />
             <Route path="/hr/attendance" element={<HRAttendance />} />
+            {/* <Route path="/hr/employees" element={<HREmployees />} />
             <Route path="/hr/leave" element={<HRLeave />} />
             <Route path="/hr/payroll" element={<HRPayroll />} /> */}
           </Route>

@@ -225,6 +225,7 @@ export class GradesController {
   async bulkRecordGrades(@Body() data: {
     assessmentId: string;
     classSubjectId: string;
+    submit?: boolean;
     grades: Array<{
       studentId: string;
       score: number;
@@ -232,8 +233,15 @@ export class GradesController {
       feedback?: string;
       isPublished?: boolean;
     }>;
-  }) {
-    return this.gradesService.bulkRecordGrades(data);
+  }, @CurrentUser('id') userId: string) {
+    return this.gradesService.bulkRecordGrades({
+      ...data,
+      grades: data.grades.map((grade) => ({
+        ...grade,
+        gradedById: userId,
+        isPublished: data.submit === true,
+      })),
+    });
   }
 
   @Get('grades')

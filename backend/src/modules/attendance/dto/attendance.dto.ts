@@ -141,10 +141,10 @@ export class UpdateStaffAttendanceDto {
 }
 
 export class CreateLeaveRequestDto {
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  employeeId!: string;
+  employeeId?: string;
 
   @ApiProperty({ enum: LeaveType })
   @IsEnum(LeaveType)

@@ -585,6 +585,7 @@ export const attendanceApi = {
     api.post("/attendance/staff", data) as unknown as Promise<any>,
   getStaffAttendances: (params?: { skip?: number; take?: number; employeeId?: string; date?: string; dateFrom?: string; dateTo?: string; status?: string }): Promise<any> =>
     api.get("/attendance/staff", { params }) as unknown as Promise<any>,
+  getStaffEmployees: (): Promise<any> => api.get("/attendance/staff/employees") as unknown as Promise<any>,
   getStaffAttendanceById: (id: string): Promise<any> => api.get(`/attendance/staff/${id}`) as unknown as Promise<any>,
   updateStaffAttendance: (id: string, data: { status?: string; checkIn?: string; checkOut?: string; notes?: string }): Promise<any> =>
     api.put(`/attendance/staff/${id}`, data) as unknown as Promise<any>,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { attendanceApi, academicApi, usersApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -15,8 +15,9 @@ import { Plus, Search, Edit, Trash2, Calendar, Users, Clock, CheckCircle, XCircl
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/useToast";
 import { Class, Student, UserRole, AttendanceStatus } from "@/types/api";
-import { useAttendanceRecords, useCreateAttendanceSession, useBulkRecordAttendance, useAttendanceSessions, useAttendanceClassReport, useAttendanceStudentReport, useAttendanceStats, useLowAttendanceAlerts, useAttendanceSettings, useUpdateAttendanceSettings, useRecordStaffAttendance, useStaffAttendances, useUpdateStaffAttendance, useDeleteStaffAttendance, useAttendanceLeaveRequests, useCreateAttendanceLeaveRequest, useMyAttendanceLeaveRequests, useLockAttendanceSession, useReopenAttendanceSession, useCorrections, useReviewCorrection, useRequestCorrection, useReviewAttendanceLeaveRequest } from "@/hooks/useAttendance";
+import { useAttendanceRecords, useCreateAttendanceSession, useBulkRecordAttendance, useAttendanceSessions, useAttendanceClassReport, useAttendanceStudentReport, useAttendanceStats, useLowAttendanceAlerts, useAttendanceSettings, useUpdateAttendanceSettings, useRecordStaffAttendance, useStaffAttendances, useUpdateStaffAttendance, useDeleteStaffAttendance, useAttendanceLeaveRequests, useCreateAttendanceLeaveRequest, useMyAttendanceLeaveRequests, useCloseAttendanceSession, useLockAttendanceSession, useReopenAttendanceSession, useCorrections, useReviewCorrection, useRequestCorrection, useReviewAttendanceLeaveRequest } from "@/hooks/useAttendance";
 import { cn, formatDate } from "@/lib/utils";
+import { useAuthStore } from "@/context/AuthContext";
 
 interface AttendanceRecord {
   id: string;
@@ -110,7 +111,16 @@ export function AdminAttendancePage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
+  const [correctionRecord, setCorrectionRecord] = useState<AttendanceRecord | null>(null);
+  const [requestedStatus, setRequestedStatus] = useState<AttendanceStatus>("PRESENT");
+  const [correctionReason, setCorrectionReason] = useState("");
   const [activeTab, setActiveTab] = useState("records");
+  const [reopenSessionId, setReopenSessionId] = useState("");
+  const [reopenReason, setReopenReason] = useState("");
+  const [reportPeriod, setReportPeriod] = useState<"daily" | "monthly" | "semester">("daily");
+  const [reportDate, setReportDate] = useState(new Date().toISOString().slice(0, 10));
+  const [semesterStart, setSemesterStart] = useState("");
+  const [semesterEnd, setSemesterEnd] = useState("");
   const [formData, setFormData] = useState({
     studentId: "",
     classId: "",
@@ -119,7 +129,8 @@ export function AdminAttendancePage() {
     period: "1st Period",
     note: "",
   });
-  const [schoolId, setSchoolId] = useState<string>("");
+  const schoolId = useAuthStore((state) => state.user?.schoolId ?? "");
+  const [attendanceThreshold, setAttendanceThreshold] = useState(75);
 
   // ============================================
   // DATA FETCHING
@@ -144,27 +155,77 @@ export function AdminAttendancePage() {
     status: statusFilter !== "all" ? statusFilter : undefined,
   });
 
-  const { data: classReportData } = useAttendanceClassReport(classFilter !== "all" ? classFilter : "", {
-    dateFrom: dateFilter || undefined,
-  });
+  const monthParts = reportDate.split("-").map(Number);
+  const monthEndDay = new Date(monthParts[0], monthParts[1], 0).getDate();
+  const reportDateFrom = reportPeriod === "daily"
+    ? reportDate
+    : reportPeriod === "monthly"
+      ? `${reportDate.slice(0, 7)}-01`
+      : semesterStart || undefined;
+  const reportDateTo = reportPeriod === "daily"
+    ? reportDate
+    : reportPeriod === "monthly"
+      ? `${reportDate.slice(0, 7)}-${String(monthEndDay).padStart(2, "0")}`
+      : semesterEnd || undefined;
+  const reportReady = reportPeriod !== "semester" ||
+    Boolean(semesterStart && semesterEnd && semesterStart <= semesterEnd);
+
+  const { data: classReportData } = useAttendanceClassReport(
+    reportReady && classFilter !== "all" ? classFilter : "",
+    {
+    dateFrom: reportDateFrom,
+    dateTo: reportDateTo,
+    },
+  );
 
   const { data: statsData } = useAttendanceStats({
     classId: classFilter !== "all" ? classFilter : undefined,
-    dateFrom: dateFilter || undefined,
+    dateFrom: reportDateFrom,
+    dateTo: reportDateTo,
   });
 
   const { data: lowAttendanceData } = useLowAttendanceAlerts({
     classId: classFilter !== "all" ? classFilter : undefined,
-    dateFrom: dateFilter || undefined,
+    dateFrom: reportDateFrom,
+    dateTo: reportDateTo,
   });
 
   const { data: settingsData } = useAttendanceSettings(schoolId);
+  const updateSettingsMutation = useUpdateAttendanceSettings();
+  const settings = settingsData?.data;
+
+  useEffect(() => {
+    if (settings?.lowAttendanceThreshold !== undefined) {
+      setAttendanceThreshold(settings.lowAttendanceThreshold);
+    }
+  }, [settings?.lowAttendanceThreshold]);
+
+  const updateAttendanceSetting = (data: {
+    subjectAttendanceEnabled?: boolean;
+    notifyParentOnAbsence?: boolean;
+    notifyParentOnLate?: boolean;
+    lowAttendanceThreshold?: number;
+    autoLockOnClose?: boolean;
+  }) => {
+    if (!schoolId) {
+      toast("School is not assigned to this account");
+      return;
+    }
+    updateSettingsMutation.mutate({
+      schoolId,
+      data,
+    });
+  };
 
   // ============================================
   // MUTATIONS
   // ============================================
   const createSessionMutation = useCreateAttendanceSession();
   const bulkRecordMutation = useBulkRecordAttendance();
+  const closeSessionMutation = useCloseAttendanceSession();
+  const lockSessionMutation = useLockAttendanceSession();
+  const reopenSessionMutation = useReopenAttendanceSession();
+  const requestCorrectionMutation = useRequestCorrection();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,22 +258,9 @@ export function AdminAttendancePage() {
   };
 
   const handleEdit = (record: AttendanceRecord) => {
-    setEditingRecord(record);
-    setFormData({
-      studentId: record.studentId,
-      classId: record.className, // This would need to be mapped to classId
-      date: record.date,
-      status: record.status as AttendanceStatus,
-      period: record.period || "1st Period",
-      note: record.note || "",
-    });
-    setIsDialogOpen(true);
-  };
-
-  const handleDelete = (record: AttendanceRecord) => {
-    if (confirm(`Are you sure you want to delete this attendance record?`)) {
-      toast("Record deleted", { description: `Attendance record has been removed.` });
-    }
+    setCorrectionRecord(record);
+    setRequestedStatus(record.status === "PRESENT" ? "ABSENT" : "PRESENT");
+    setCorrectionReason("");
   };
 
   const stats = [
@@ -246,6 +294,8 @@ export function AdminAttendancePage() {
         return renderRecordsTab();
       case "reports":
         return renderReportsTab();
+      case "sessions":
+        return renderSessionsTab();
       case "staff":
         return renderStaffTab();
       case "leave":
@@ -256,6 +306,138 @@ export function AdminAttendancePage() {
         return renderSettingsTab();
     }
   };
+
+  const renderSessionsTab = () => (
+    <div className="space-y-6">
+      <PageHeader title="Attendance Sessions" description="Review, lock, and authorize reopening of attendance sessions" />
+      {sessionsLoading ? (
+        <p role="status">Loading attendance sessions...</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Class</TableHead>
+                <TableHead>Subject</TableHead>
+                <TableHead>Teacher</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Lock</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(sessionsData?.data ?? []).map((session: any) => (
+                <TableRow key={session.id}>
+                  <TableCell>{formatDate(session.date)}</TableCell>
+                  <TableCell>{session.class?.name ?? "—"}</TableCell>
+                  <TableCell>{session.subject?.name ?? "General"}</TableCell>
+                  <TableCell>
+                    {session.teacher?.user
+                      ? `${session.teacher.user.firstName} ${session.teacher.user.lastName}`
+                      : "—"}
+                  </TableCell>
+                  <TableCell>{session.status}</TableCell>
+                  <TableCell>{session.isLocked ? "Locked" : "Unlocked"}</TableCell>
+                  <TableCell>
+                    {session.status === "OPEN" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={closeSessionMutation.isPending}
+                        onClick={() => closeSessionMutation.mutate(session.id)}
+                      >
+                        Close
+                      </Button>
+                    )}
+                    {session.status === "CLOSED" && !session.isLocked && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={lockSessionMutation.isPending}
+                        onClick={() => lockSessionMutation.mutate(session.id)}
+                      >
+                        Lock
+                      </Button>
+                    )}
+                    {session.status === "CLOSED" && session.isLocked && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setReopenSessionId(session.id)}
+                      >
+                        Reopen
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+              {!(sessionsData?.data ?? []).length && (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                    No attendance sessions found.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      <Dialog
+        open={Boolean(reopenSessionId)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReopenSessionId("");
+            setReopenReason("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reopen attendance session</DialogTitle>
+            <DialogDescription>Provide a reason. The action will be recorded in the audit history.</DialogDescription>
+          </DialogHeader>
+          <Label htmlFor="reopen-reason">Reason</Label>
+          <Input
+            id="reopen-reason"
+            value={reopenReason}
+            onChange={(event) => setReopenReason(event.target.value)}
+            maxLength={500}
+            required
+          />
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setReopenSessionId("");
+                setReopenReason("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={!reopenReason.trim() || reopenSessionMutation.isPending}
+              onClick={() => {
+                reopenSessionMutation.mutate(
+                  { id: reopenSessionId, reason: reopenReason.trim() },
+                  {
+                    onSuccess: () => {
+                      toast("Attendance session reopened");
+                      setReopenSessionId("");
+                      setReopenReason("");
+                    },
+                    onError: () => toast("Failed to reopen attendance session"),
+                  },
+                );
+              }}
+            >
+              Reopen session
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 
   const renderRecordsTab = () => (
     <div className="space-y-6">
@@ -421,11 +603,14 @@ export function AdminAttendancePage() {
           keyExtractor={(row) => row.id}
           actions={(row) => (
             <div className="flex items-center justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => handleEdit(row)}>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Request correction for ${row.studentName}`}
+                onClick={() => handleEdit(row)}
+              >
                 <Edit className="h-4 w-4" />
-              </Button>
-              <Button variant="destructive" size="sm" onClick={() => handleDelete(row)}>
-                <Trash2 className="h-4 w-4" />
+                <span className="ml-1">Correction</span>
               </Button>
             </div>
           )}
@@ -459,31 +644,42 @@ export function AdminAttendancePage() {
         }
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2" disabled={!classFilter || classFilter === "all"}>
-          <Calendar className="h-8 w-8" />
-          <span>Daily Report</span>
-        </Button>
-        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2" disabled={!classFilter || classFilter === "all"}>
-          <Calendar className="h-8 w-8" />
-          <span>Weekly Report</span>
-        </Button>
-        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2" disabled={!classFilter || classFilter === "all"}>
-          <Calendar className="h-8 w-8" />
-          <span>Monthly Report</span>
-        </Button>
-        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2" disabled={!classFilter || classFilter === "all"}>
-          <Users className="h-8 w-8" />
-          <span>Student Summary</span>
-        </Button>
-        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2" disabled={!classFilter || classFilter === "all"}>
-          <Users className="h-8 w-8" />
-          <span>Class Summary</span>
-        </Button>
-        <Button variant="outline" className="h-24 flex flex-col items-center justify-center gap-2" disabled={!classFilter || classFilter === "all"}>
-          <AlertCircle className="h-8 w-8" />
-          <span>Low Attendance</span>
-        </Button>
+      <div className="flex flex-wrap items-end gap-4 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+        <div className="w-48">
+          <label className="mb-1 block text-sm font-medium">Report period</label>
+          <Select value={reportPeriod} onValueChange={(value) => setReportPeriod(value as typeof reportPeriod)}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="daily">Daily</SelectItem>
+              <SelectItem value="monthly">Monthly</SelectItem>
+              <SelectItem value="semester">Semester date range</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {reportPeriod !== "semester" ? (
+          <div className="w-48">
+            <label className="mb-1 block text-sm font-medium">{reportPeriod === "daily" ? "Date" : "Month"}</label>
+            <Input
+              type={reportPeriod === "daily" ? "date" : "month"}
+              value={reportPeriod === "daily" ? reportDate : reportDate.slice(0, 7)}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (next) setReportDate(reportPeriod === "daily" ? next : `${next}-01`);
+              }}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="w-48">
+              <label className="mb-1 block text-sm font-medium">Semester start</label>
+              <Input type="date" value={semesterStart} onChange={(event) => setSemesterStart(event.target.value)} />
+            </div>
+            <div className="w-48">
+              <label className="mb-1 block text-sm font-medium">Semester end</label>
+              <Input type="date" value={semesterEnd} onChange={(event) => setSemesterEnd(event.target.value)} />
+            </div>
+          </>
+        )}
       </div>
 
       {classFilter && classFilter !== "all" && classReportData?.data && (
@@ -514,7 +710,44 @@ export function AdminAttendancePage() {
         </div>
       )}
 
-      {lowAttendanceData?.data && lowAttendanceData.data.length > 0 && (
+      {reportPeriod === "semester" && !reportReady && (
+        <p role="alert" className="text-sm text-destructive">
+          Select a valid semester start and end date.
+        </p>
+      )}
+
+      {classReportData?.data?.studentSummaries?.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Student</TableHead>
+                <TableHead>Present</TableHead>
+                <TableHead>Absent</TableHead>
+                <TableHead>Late</TableHead>
+                <TableHead>Excused</TableHead>
+                <TableHead>Attendance Rate</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {classReportData.data.studentSummaries.map((summary: any) => (
+                <TableRow key={summary.student.id}>
+                  <TableCell>
+                    {summary.student.user?.firstName} {summary.student.user?.lastName}
+                  </TableCell>
+                  <TableCell>{summary.present}</TableCell>
+                  <TableCell>{summary.absent}</TableCell>
+                  <TableCell>{summary.late}</TableCell>
+                  <TableCell>{summary.excused}</TableCell>
+                  <TableCell>{summary.attendanceRate.toFixed(1)}%</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {(lowAttendanceData?.data?.alerts ?? []).length > 0 && (
         <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Low Attendance Alerts</h3>
           <div className="overflow-x-auto">
@@ -529,13 +762,13 @@ export function AdminAttendancePage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {lowAttendanceData.data.map((alert: any) => (
+                {lowAttendanceData.data.alerts.map((alert: any) => (
                   <TableRow key={alert.student.id}>
                     <TableCell className="font-medium">{alert.student.user?.firstName} {alert.student.user?.lastName}</TableCell>
-                    <TableCell>{alert.class?.name}</TableCell>
+                    <TableCell>{alert.student.class?.name}</TableCell>
                     <TableCell className="text-red-600 font-medium">{alert.attendanceRate.toFixed(1)}%</TableCell>
-                    <TableCell>{alert.totalSessions}</TableCell>
-                    <TableCell>{alert.absentCount}</TableCell>
+                    <TableCell>{alert.totalRecords}</TableCell>
+                    <TableCell>{alert.absent}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -574,7 +807,7 @@ export function AdminAttendancePage() {
 
     const { data: employeesData } = useQuery({
       queryKey: ["employees"],
-      queryFn: () => usersApi.getAll({ role: "TEACHER", take: 200 }),
+      queryFn: () => attendanceApi.getStaffEmployees(),
     });
 
     const recordStaffMutation = useRecordStaffAttendance();
@@ -770,7 +1003,7 @@ export function AdminAttendancePage() {
             data={(staffData?.data || []).map((s: any): StaffAttendanceRow => ({
               id: s.id,
               employeeName: s.employee?.user ? `${s.employee.user.firstName} ${s.employee.user.lastName}` : "Unknown",
-              employeeId: s.employee?.employeeId || "",
+              employeeId: s.employee?.employeeNumber || "",
               date: formatDate(s.date),
               status: s.status,
               checkIn: s.checkIn ? formatDate(s.checkIn) : "",
@@ -851,7 +1084,7 @@ export function AdminAttendancePage() {
 
     const { data: employeesData } = useQuery({
       queryKey: ["employees"],
-      queryFn: () => usersApi.getAll({ role: "TEACHER", take: 200 }),
+      queryFn: () => attendanceApi.getStaffEmployees(),
     });
 
     const createLeaveMutation = useCreateAttendanceLeaveRequest();
@@ -1275,8 +1508,12 @@ export function AdminAttendancePage() {
               <p className="font-medium">Subject-based Attendance</p>
               <p className="text-sm text-gray-500">Enable attendance tracking per subject/class period</p>
             </div>
-            <Button variant="outline" onClick={() => {}}>
-              {settingsData?.data?.subjectAttendanceEnabled ? "Enabled" : "Disabled"}
+            <Button
+              variant="outline"
+              onClick={() => updateAttendanceSetting({ subjectAttendanceEnabled: !settings?.subjectAttendanceEnabled })}
+              disabled={updateSettingsMutation.isPending || !schoolId}
+            >
+              {settings?.subjectAttendanceEnabled ? "Enabled" : "Disabled"}
             </Button>
           </div>
           <div className="flex items-center justify-between">
@@ -1284,8 +1521,12 @@ export function AdminAttendancePage() {
               <p className="font-medium">Parent Notification on Absence</p>
               <p className="text-sm text-gray-500">Automatically notify parents when student is marked absent</p>
             </div>
-            <Button variant="outline">
-              {settingsData?.data?.notifyParentOnAbsence ? "Enabled" : "Disabled"}
+            <Button
+              variant="outline"
+              onClick={() => updateAttendanceSetting({ notifyParentOnAbsence: !settings?.notifyParentOnAbsence })}
+              disabled={updateSettingsMutation.isPending || !schoolId}
+            >
+              {settings?.notifyParentOnAbsence ? "Enabled" : "Disabled"}
             </Button>
           </div>
           <div className="flex items-center justify-between">
@@ -1293,8 +1534,12 @@ export function AdminAttendancePage() {
               <p className="font-medium">Parent Notification on Late</p>
               <p className="text-sm text-gray-500">Notify parents when student is marked late</p>
             </div>
-            <Button variant="outline">
-              {settingsData?.data?.notifyParentOnLate ? "Enabled" : "Disabled"}
+            <Button
+              variant="outline"
+              onClick={() => updateAttendanceSetting({ notifyParentOnLate: !settings?.notifyParentOnLate })}
+              disabled={updateSettingsMutation.isPending || !schoolId}
+            >
+              {settings?.notifyParentOnLate ? "Enabled" : "Disabled"}
             </Button>
           </div>
           <div className="flex items-center justify-between">
@@ -1302,15 +1547,34 @@ export function AdminAttendancePage() {
               <p className="font-medium">Low Attendance Threshold</p>
               <p className="text-sm text-gray-500">Percentage below which students are flagged</p>
             </div>
-            <Input type="number" value={settingsData?.data?.lowAttendanceThreshold || 75} className="w-24" />
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              value={attendanceThreshold}
+              onChange={(event) => setAttendanceThreshold(Number(event.target.value))}
+              onBlur={() => {
+                if (attendanceThreshold < 0 || attendanceThreshold > 100) {
+                  toast("Threshold must be between 0 and 100");
+                  setAttendanceThreshold(settings?.lowAttendanceThreshold ?? 75);
+                  return;
+                }
+                updateAttendanceSetting({ lowAttendanceThreshold: attendanceThreshold });
+              }}
+              className="w-24"
+            />
           </div>
           <div className="flex items-center justify-between">
             <div>
               <p className="font-medium">Auto-lock on Session Close</p>
               <p className="text-sm text-gray-500">Automatically lock attendance sessions when closed</p>
             </div>
-            <Button variant="outline">
-              {settingsData?.data?.autoLockOnClose ? "Enabled" : "Disabled"}
+            <Button
+              variant="outline"
+              onClick={() => updateAttendanceSetting({ autoLockOnClose: !settings?.autoLockOnClose })}
+              disabled={updateSettingsMutation.isPending || !schoolId}
+            >
+              {settings?.autoLockOnClose ? "Enabled" : "Disabled"}
             </Button>
           </div>
         </div>
@@ -1323,6 +1587,7 @@ export function AdminAttendancePage() {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList>
           <TabsTrigger value="records">Records</TabsTrigger>
+          <TabsTrigger value="sessions">Sessions</TabsTrigger>
           <TabsTrigger value="reports">Reports</TabsTrigger>
           <TabsTrigger value="staff">Staff Attendance</TabsTrigger>
           <TabsTrigger value="leave">Leave Requests</TabsTrigger>
@@ -1332,6 +1597,72 @@ export function AdminAttendancePage() {
 
         {renderTabContent()}
       </Tabs>
+      <Dialog
+        open={Boolean(correctionRecord)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCorrectionRecord(null);
+            setCorrectionReason("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Request attendance correction</DialogTitle>
+            <DialogDescription>
+              {correctionRecord
+                ? `Current status for ${correctionRecord.studentName}: ${correctionRecord.status.toLowerCase()}.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <label className="block space-y-1 text-sm font-medium">
+            Requested status
+            <Select value={requestedStatus} onValueChange={(value) => setRequestedStatus(value as AttendanceStatus)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="PRESENT">Present</SelectItem>
+                <SelectItem value="ABSENT">Absent</SelectItem>
+                <SelectItem value="LATE">Late</SelectItem>
+                <SelectItem value="EXCUSED">Excused</SelectItem>
+              </SelectContent>
+            </Select>
+          </label>
+          <label className="block space-y-1 text-sm font-medium">
+            Reason
+            <Input
+              value={correctionReason}
+              onChange={(event) => setCorrectionReason(event.target.value)}
+              maxLength={500}
+              required
+            />
+          </label>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCorrectionRecord(null)}>Cancel</Button>
+            <Button
+              disabled={!correctionRecord || !correctionReason.trim() || requestCorrectionMutation.isPending}
+              onClick={() => {
+                if (!correctionRecord) return;
+                requestCorrectionMutation.mutate(
+                  {
+                    attendanceId: correctionRecord.id,
+                    data: { requestedStatus, reason: correctionReason.trim() },
+                  },
+                  {
+                    onSuccess: () => {
+                      toast("Correction request submitted");
+                      setCorrectionRecord(null);
+                      setCorrectionReason("");
+                    },
+                    onError: () => toast("Failed to submit correction request"),
+                  },
+                );
+              }}
+            >
+              Submit request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -59,6 +59,9 @@ export class GradesService {
   // ============================================
 
   async createAssessmentType(data: CreateAssessmentTypeInput) {
+    if (!Number.isFinite(data.weight) || data.weight < 0 || data.weight > 100) {
+      throw new BadRequestException('Assessment weight must be between 0 and 100');
+    }
     // If setting as default, unset other defaults
     if (data.isDefault) {
       await this.prisma.assessmentType.updateMany({
@@ -99,6 +102,9 @@ export class GradesService {
   }
 
   async updateAssessmentType(id: string, data: Prisma.AssessmentTypeUpdateInput) {
+    if (typeof data.weight === 'number' && (!Number.isFinite(data.weight) || data.weight < 0 || data.weight > 100)) {
+      throw new BadRequestException('Assessment weight must be between 0 and 100');
+    }
     // If setting as default, unset other defaults
     if (data.isDefault === true) {
       await this.prisma.assessmentType.updateMany({
@@ -130,6 +136,12 @@ export class GradesService {
   // ============================================
 
   async createAssessment(data: CreateAssessmentInput) {
+    if (!Number.isFinite(data.maxScore) || data.maxScore <= 0 || data.maxScore > 1000) {
+      throw new BadRequestException('Maximum mark must be greater than 0 and no more than 1000');
+    }
+    if (data.weight !== undefined && (!Number.isFinite(data.weight) || data.weight < 0 || data.weight > 100)) {
+      throw new BadRequestException('Assessment weight must be between 0 and 100');
+    }
     // Validate class subject exists
     const classSubject = await this.prisma.classSubject.findUnique({
       where: { id: data.classSubjectId },

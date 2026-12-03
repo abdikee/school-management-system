@@ -112,7 +112,8 @@ export function TeacherMarksEntry() {
     ) =>
       gradesApi.bulkCreateGrades({
         assessmentId: selectedAssessmentId,
-        records,
+        classSubjectId: selectedAssessment!.classSubjectId,
+        grades: records,
       }),
     onSuccess: () => {
       toast.success("Grades saved successfully");
@@ -130,7 +131,8 @@ export function TeacherMarksEntry() {
     ) =>
       gradesApi.bulkCreateGrades({
         assessmentId: selectedAssessmentId,
-        records,
+        classSubjectId: selectedAssessment!.classSubjectId,
+        grades: records,
         submit: true,
       }),
     onSuccess: () => {
