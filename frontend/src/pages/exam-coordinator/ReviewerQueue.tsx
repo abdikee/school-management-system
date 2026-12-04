@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { examinationApi } from '@/services/api';
-import { ReviewQueueItem, MarkStatus, PaginatedResponse, Examination, ExamSchedule, ExamMark } from '@/types/api';
+import { MarkStatus, PaginatedResponse, Examination, ExamSchedule, ExamMark } from '@/types/api';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { LoadingState, ErrorState, EmptyState, StatusBadge } from '@/components/feedback/Feedback';
 import { DataTable, type Column } from '@/components/tables/DataTable';
@@ -56,8 +56,8 @@ export function ExamCoordinatorReviewerQueue() {
     page: 1,
     limit: 20,
   });
-  const [selectedItem, setSelectedItem] = useState<ReviewQueueItem | null>(null);
-  const [historyItem, setHistoryItem] = useState<ReviewQueueItem | null>(null);
+  const [selectedItem, setSelectedItem] = useState<ReviewQueueRow | null>(null);
+  const [historyItem, setHistoryItem] = useState<Pick<ReviewQueueRow, 'examinationId' | 'scheduleId' | 'studentId' | 'studentName'> | null>(null);
   const [isReviewDialogOpen, setIsReviewDialogOpen] = useState(false);
   const [reviewAction, setReviewAction] = useState<'APPROVE' | 'RETURN'>('APPROVE');
   const [reviewReason, setReviewReason] = useState('');
@@ -121,7 +121,7 @@ export function ExamCoordinatorReviewerQueue() {
     setFilters(prev => ({ ...prev, page: newPage }));
   };
 
-  const openReviewDialog = (item: ReviewQueueItem, action: 'APPROVE' | 'RETURN') => {
+  const openReviewDialog = (item: ReviewQueueRow, action: 'APPROVE' | 'RETURN') => {
     setSelectedItem(item);
     setReviewAction(action);
     setIsReviewDialogOpen(true);
@@ -176,7 +176,7 @@ export function ExamCoordinatorReviewerQueue() {
           status={
             value === 'SUBMITTED' ? 'pending' :
             value === 'RETURNED' ? 'warning' :
-            value === 'APPROVED' ? 'approved' : 'default'
+            value === 'APPROVED' ? 'approved' : 'info'
           }
           label={value}
         />
@@ -201,7 +201,7 @@ export function ExamCoordinatorReviewerQueue() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => openReviewDialog(row as unknown as ReviewQueueItem, 'APPROVE')}
+            onClick={() => openReviewDialog(row, 'APPROVE')}
             className="text-green-600 hover:text-green-700"
             title="Approve"
             disabled={row.markStatus !== 'SUBMITTED' && row.markStatus !== 'RETURNED'}
@@ -211,7 +211,7 @@ export function ExamCoordinatorReviewerQueue() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => openReviewDialog(row as unknown as ReviewQueueItem, 'RETURN')}
+            onClick={() => openReviewDialog(row, 'RETURN')}
             className="text-orange-600 hover:text-orange-700"
             title="Return for Correction"
             disabled={row.markStatus !== 'SUBMITTED' && row.markStatus !== 'RETURNED'}
@@ -221,7 +221,7 @@ export function ExamCoordinatorReviewerQueue() {
           <Button
             variant="ghost"
             size="icon"
-              onClick={() => setHistoryItem(row as unknown as ReviewQueueItem)}
+              onClick={() => setHistoryItem(row)}
             className="text-blue-600 hover:text-blue-700"
             title="View History"
           >
@@ -302,7 +302,7 @@ export function ExamCoordinatorReviewerQueue() {
       </Card>
 
       {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as 'pending' | 'reviewed')} className="w-full">
         <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="pending">
             Pending Review ({pendingRows.length})

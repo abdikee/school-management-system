@@ -7,13 +7,11 @@ import {
   LogOut,
   Settings,
   ChevronDown,
-  Moon,
-  Sun,
   Search,
   HelpCircle,
-  Shield,
 } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -31,7 +29,6 @@ export function Header({ onMenuClick, user }: HeaderProps) {
   const logoutMutation = useLogout();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
 
@@ -146,17 +143,7 @@ export function Header({ onMenuClick, user }: HeaderProps) {
         </div>
 
         {/* Theme toggle */}
-        <button
-          onClick={() => {
-            setDarkMode(!darkMode);
-            document.documentElement.classList.toggle("dark");
-            localStorage.setItem("darkMode", String(!darkMode));
-          }}
-          className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
-          aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-        >
-          {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-        </button>
+        <ThemeToggle />
 
         {/* User menu */}
         <div className="relative" ref={userMenuRef}>

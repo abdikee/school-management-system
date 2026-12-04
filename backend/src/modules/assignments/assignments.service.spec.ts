@@ -49,6 +49,43 @@ describe('AssignmentsService', () => {
     );
   });
 
+  it('creates in-app notifications for active students when an assignment is published', async () => {
+    prisma.studentAssignment.findFirst.mockResolvedValue({ id: 'assignment-1', status: 'DRAFT' });
+    const published = {
+      id: 'assignment-1',
+      title: 'Algebra practice',
+      status: 'PUBLISHED',
+      classSubject: { classId: 'class-1' },
+    };
+    const tx = {
+      studentAssignment: { update: jest.fn().mockResolvedValue(published) },
+      auditLog: { create: jest.fn() },
+      student: { findMany: jest.fn().mockResolvedValue([{ userId: 'student-user-1' }]) },
+      user: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'student-user-1', notificationPreference: null },
+        ]),
+      },
+      notification: { createMany: jest.fn() },
+    };
+    prisma.$transaction.mockImplementation((callback: (transaction: typeof tx) => unknown) => callback(tx));
+
+    await service.publishAssignment('teacher-user', 'assignment-1');
+
+    expect(tx.student.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { classId: 'class-1', user: { status: 'ACTIVE' } } }),
+    );
+    expect(tx.notification.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          userId: 'student-user-1',
+          type: 'ASSIGNMENT_PUBLISHED',
+          data: { assignmentId: 'assignment-1' },
+        }),
+      ],
+    });
+  });
+
   it('accepts and flags work submitted after the deadline', async () => {
     prisma.student.findUnique.mockResolvedValue({ id: 'student-1', classId: 'class-1' });
     prisma.studentAssignment.findFirst.mockResolvedValue({

@@ -5,7 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { Prisma, NotificationType, NotificationChannel, UserRole, Message } from '@prisma/client';
+import { Prisma, NotificationType, NotificationChannel, UserRole } from '@prisma/client';
 
 interface CreateMessageInput {
   senderId: string;
@@ -40,6 +40,12 @@ interface SendNotificationInput extends CreateNotificationInput {
   sendEmail?: boolean;
   sendSms?: boolean;
   sendPush?: boolean;
+}
+
+export interface NotificationPreferencesInput {
+  inApp: boolean;
+  email: boolean;
+  sms: boolean;
 }
 
 @Injectable()
@@ -641,19 +647,30 @@ export class CommunicationService {
       where.student = { gradeLevelId: announcement.targetGradeLevelId };
     }
 
-    const users = await this.prisma.user.findMany({ where, select: { id: true } });
+    const users = await this.prisma.user.findMany({
+      where,
+      select: {
+        id: true,
+        notificationPreference: { select: { inApp: true } },
+      },
+    });
 
     if (users.length > 0) {
-      const notifications = users.map((user) => ({
-        userId: user.id,
-        type: NotificationType.ANNOUNCEMENT,
-        title: announcement.title,
-        body: announcement.body,
-        data: { announcementId: announcement.id },
-        channels: [NotificationChannel.IN_APP],
-      }));
+      const notifications = users
+        .filter((user) => user.notificationPreference?.inApp !== false)
+        .map((user) => ({
+          userId: user.id,
+          type: NotificationType.ANNOUNCEMENT,
+          title: announcement.title,
+          body: announcement.body,
+          data: { announcementId: announcement.id },
+          channels: [NotificationChannel.IN_APP],
+          sentAt: new Date(),
+        }));
 
-      await this.prisma.notification.createMany({ data: notifications });
+      if (notifications.length > 0) {
+        await this.prisma.notification.createMany({ data: notifications });
+      }
     }
   }
 
@@ -668,11 +685,27 @@ export class CommunicationService {
       throw new NotFoundException('User not found');
     }
 
+    const channels = data.channels || [NotificationChannel.IN_APP];
+    if (channels.some((channel) => channel !== NotificationChannel.IN_APP)) {
+      throw new BadRequestException(
+        'External notification delivery is not configured. Only in-app notifications are available.',
+      );
+    }
+
+    const preference = await this.prisma.notificationPreference.findUnique({
+      where: { userId: data.userId },
+      select: { inApp: true },
+    });
+    if (preference?.inApp === false) {
+      return null;
+    }
+
     return this.prisma.notification.create({
       data: {
         ...data,
-        channels: data.channels || [NotificationChannel.IN_APP],
+        channels,
         data: data.data || null,
+        sentAt: new Date(),
       },
       include: {
         user: { select: { id: true, firstName: true, lastName: true, email: true, role: true } },
@@ -704,13 +737,32 @@ export class CommunicationService {
       channels: data.channels || [NotificationChannel.IN_APP],
     });
 
-    return this.prisma.notification.update({
-      where: { id: notification.id },
-      data: { sentAt: new Date(), channels: [NotificationChannel.IN_APP] },
-      include: {
-        user: { select: { id: true, firstName: true, lastName: true, email: true, role: true } },
-      },
+    if (!notification) {
+      throw new BadRequestException('The recipient has disabled in-app notifications');
+    }
+
+    return notification;
+  }
+
+  async getNotificationPreferences(userId: string): Promise<NotificationPreferencesInput> {
+    const preferences = await this.prisma.notificationPreference.findUnique({
+      where: { userId },
+      select: { inApp: true, email: true, sms: true },
     });
+    return preferences ?? { inApp: true, email: false, sms: false };
+  }
+
+  async updateNotificationPreferences(
+    userId: string,
+    preferences: NotificationPreferencesInput,
+  ): Promise<NotificationPreferencesInput> {
+    const updated = await this.prisma.notificationPreference.upsert({
+      where: { userId },
+      create: { userId, ...preferences },
+      update: preferences,
+      select: { inApp: true, email: true, sms: true },
+    });
+    return updated;
   }
 
   async getNotifications(params: {
@@ -905,9 +957,9 @@ export class CommunicationService {
       userId: parent.userId,
       type: NotificationType.FEE_DUE,
       title: 'Fee Payment Due',
-      body: `Payment of $${amount.toFixed(2)} is due on ${dueDate.toLocaleDateString()}`,
+      body: `Payment of ${amount.toFixed(2)} is due on ${dueDate.toLocaleDateString()}`,
       data: { invoiceId, amount, dueDate: dueDate.toISOString() },
-      channels: [NotificationChannel.IN_APP, NotificationChannel.EMAIL],
+      channels: [NotificationChannel.IN_APP],
     });
   }
 
@@ -923,9 +975,9 @@ export class CommunicationService {
       userId: parent.userId,
       type: NotificationType.FEE_OVERDUE,
       title: 'Fee Payment Overdue',
-      body: `Payment of $${amount.toFixed(2)} is ${daysOverdue} day(s) overdue`,
+      body: `Payment of ${amount.toFixed(2)} is ${daysOverdue} day(s) overdue`,
       data: { invoiceId, amount, daysOverdue },
-      channels: [NotificationChannel.IN_APP, NotificationChannel.EMAIL, NotificationChannel.SMS],
+      channels: [NotificationChannel.IN_APP],
     });
   }
 
@@ -941,9 +993,9 @@ export class CommunicationService {
       userId: parent.userId,
       type: NotificationType.PAYMENT_RECEIVED,
       title: 'Payment Received',
-      body: `Payment of $${amount.toFixed(2)} has been received`,
+      body: `Payment of ${amount.toFixed(2)} has been received`,
       data: { invoiceId, amount },
-      channels: [NotificationChannel.IN_APP, NotificationChannel.EMAIL],
+      channels: [NotificationChannel.IN_APP],
     });
   }
 

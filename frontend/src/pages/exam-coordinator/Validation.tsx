@@ -6,6 +6,8 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { LoadingState, ErrorState, EmptyState, StatusBadge } from '@/components/feedback/Feedback';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -99,6 +101,17 @@ export function ExamCoordinatorValidation() {
   };
 
   const progressData = progressResponse as MarkEntryProgress | undefined;
+  const progressTotals = (progressData?.progress ?? []).reduce((totals, item) => ({
+    totalStudents: totals.totalStudents + item.totalStudents,
+    marksEntered: totals.marksEntered + item.marksEntered,
+    marksPublished: totals.marksPublished + item.marksPublished,
+  }), { totalStudents: 0, marksEntered: 0, marksPublished: 0 });
+  const entryProgress = progressTotals.totalStudents
+    ? Math.round(progressTotals.marksEntered / progressTotals.totalStudents * 100)
+    : 0;
+  const publishProgress = progressTotals.totalStudents
+    ? Math.round(progressTotals.marksPublished / progressTotals.totalStudents * 100)
+    : 0;
   const schedulesWithProgress = schedules.map(schedule => {
     // In a real implementation, we'd fetch progress for each schedule
     // For now, we'll use the overall progress
@@ -282,31 +295,31 @@ export function ExamCoordinatorValidation() {
             <div className="mt-4 grid grid-cols-2 md:grid-cols-5 gap-4">
               <Card>
                 <CardContent className="py-3 text-center">
-                  <p className="text-3xl font-bold text-primary">{progressData.progress}%</p>
+                  <p className="text-3xl font-bold text-primary">{entryProgress}%</p>
                   <p className="text-sm text-gray-500">Mark Entry Progress</p>
                 </CardContent>
               </Card>
               <Card>
                 <CardContent className="py-3 text-center">
-                  <p className="text-3xl font-bold text-blue-600">{progressData.marksEntered}</p>
+                  <p className="text-3xl font-bold text-blue-600">{progressTotals.marksEntered}</p>
                   <p className="text-sm text-gray-500">Marks Entered</p>
                 </CardContent>
               </Card>
               <Card>
                 <CardContent className="py-3 text-center">
-                  <p className="text-3xl font-bold text-green-600">{progressData.marksPublished}</p>
+                  <p className="text-3xl font-bold text-green-600">{progressTotals.marksPublished}</p>
                   <p className="text-sm text-gray-500">Marks Published</p>
                 </CardContent>
               </Card>
               <Card>
                 <CardContent className="py-3 text-center">
-                  <p className="text-3xl font-bold text-gray-600">{progressData.totalStudents - progressData.marksEntered}</p>
+                  <p className="text-3xl font-bold text-gray-600">{progressTotals.totalStudents - progressTotals.marksEntered}</p>
                   <p className="text-sm text-gray-500">Remaining</p>
                 </CardContent>
               </Card>
               <Card>
                 <CardContent className="py-3 text-center">
-                  <p className="text-3xl font-bold text-purple-600">{progressData.publishProgress}%</p>
+                  <p className="text-3xl font-bold text-purple-600">{publishProgress}%</p>
                   <p className="text-sm text-gray-500">Publish Progress</p>
                 </CardContent>
               </Card>
@@ -317,21 +330,15 @@ export function ExamCoordinatorValidation() {
             <div className="mt-4">
               <div className="flex items-center justify-between text-sm mb-2">
                 <span className="font-medium">Overall Mark Entry Progress</span>
-                <span>{progressData.progress}%</span>
+                <span>{entryProgress}%</span>
               </div>
               <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-primary transition-all duration-300"
-                  style={{ width: `${progressData.progress}%` }}
+                  style={{ width: `${entryProgress}%` }}
                 />
               </div>
-              <div className="flex flex-wrap gap-4 mt-2 text-xs text-gray-600 dark:text-gray-400">
-                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-gray-400" /> Draft: {progressData.markEntryProgress?.draft || 0}</span>
-                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500" /> Submitted: {progressData.markEntryProgress?.submitted || 0}</span>
-                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-green-500" /> Approved: {progressData.markEntryProgress?.approved || 0}</span>
-                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-purple-500" /> Published: {progressData.markEntryProgress?.published || 0}</span>
-                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-orange-500" /> Returned: {progressData.markEntryProgress?.returned || 0}</span>
-              </div>
+              <p className="mt-2 text-xs text-muted-foreground">{progressTotals.marksEntered} of {progressTotals.totalStudents} student entries have marks across {progressData.progress.length} scheduled subjects.</p>
             </div>
           )}
         </CardContent>

@@ -14,7 +14,11 @@ export function TeacherDashboard() {
   const dashboard = useQuery({
     queryKey: ["reports", "dashboard", "teacher"],
     queryFn: () => reportsApi.getTeacherDashboard(),
-    staleTime: 60_000,
+    staleTime: 0,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 
   if (dashboard.isLoading) return <LoadingState message="Loading your teaching dashboard..." />;
@@ -29,7 +33,7 @@ export function TeacherDashboard() {
     { title: "Subjects", value: data.counts?.subjects ?? 0, icon: <BookOpen className="h-6 w-6" />, color: "violet" },
     { title: "Pending marks", value: data.counts?.pendingMarks ?? 0, icon: <Award className="h-6 w-6" />, color: "amber" },
     { title: "Attendance sessions today", value: data.counts?.todayAttendanceSessions ?? 0, icon: <ClipboardCheck className="h-6 w-6" />, color: "cyan" },
-    { title: "Attendance rate · 30 days", value: `${data.attendance?.rate ?? 0}%`, icon: <CalendarDays className="h-6 w-6" />, color: "pink" },
+    { title: "Attendance rate · 30 days", value: data.attendance?.records ? `${data.attendance.rate ?? 0}%` : "—", icon: <CalendarDays className="h-6 w-6" />, color: "pink" },
   ];
 
   return (
@@ -80,10 +84,11 @@ export function TeacherDashboard() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Assigned classes and subjects</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/classes">Open classes</Link></Button></CardHeader>
           <CardContent>
-            {data.classSubjects?.length || data.assignedClasses?.length ? (
+            {data.classSubjects?.length || data.assignedClasses?.length || data.assignedSubjects?.length ? (
               <div className="space-y-3">
                 {data.classSubjects?.map((assignment) => <div key={assignment.id} className="flex items-center justify-between rounded-md border p-3"><div><p className="font-medium">{assignment.class.name} · {assignment.subject.name}</p><p className="text-sm text-muted-foreground">{assignment.class.gradeLevel.name}{assignment.subject.code ? ` · ${assignment.subject.code}` : ""}</p></div></div>)}
                 {data.assignedClasses?.filter((assignedClass) => !data.classSubjects?.some((assignment) => assignment.class.id === assignedClass.id)).map((assignedClass) => <div key={assignedClass.id} className="rounded-md border p-3"><p className="font-medium">{assignedClass.name}</p><p className="text-sm text-muted-foreground">{assignedClass.gradeLevel.name} · Homeroom</p></div>)}
+                {data.assignedSubjects?.filter((subject) => !data.classSubjects?.some((assignment) => assignment.subject.id === subject.id)).map((subject) => <div key={subject.id} className="rounded-md border p-3"><p className="font-medium">{subject.name}</p><p className="text-sm text-muted-foreground">{subject.code || "Assigned subject"}</p></div>)}
               </div>
             ) : <EmptyState title="No classes assigned" description="Your class and subject assignments will appear after they are approved and published." illustration="users" />}
           </CardContent>
@@ -93,6 +98,13 @@ export function TeacherDashboard() {
           <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Upcoming assessments</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/assignments">Manage assignments</Link></Button></CardHeader>
           <CardContent>
             {data.upcomingAssessments?.length ? <ul className="divide-y">{data.upcomingAssessments.map((assessment) => <li key={assessment.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{assessment.name}</p><p className="text-sm text-muted-foreground">{assessment.type.name} · {assessment.classSubject.class.name} · {assessment.classSubject.subject.name}</p></div><time className="text-sm text-muted-foreground" dateTime={assessment.date}>{formatDate(assessment.date)}</time></li>)}</ul> : <EmptyState title="No upcoming assessments" description="Assessments you create for assigned classes will appear here." illustration="document" />}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Assignments due soon</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/assignments">Open assignments</Link></Button></CardHeader>
+          <CardContent>
+            {data.upcomingAssignments?.length ? <ul className="divide-y">{data.upcomingAssignments.map((assignment) => <li key={assignment.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{assignment.title}</p><p className="text-sm text-muted-foreground">{assignment.classSubject.class.name} · {assignment.classSubject.subject.name} · {assignment._count.submissions} submissions</p><p className="text-xs text-muted-foreground">{assignment.status === "DRAFT" ? "Draft · not visible to students" : "Published to students"}</p></div><time className="text-sm text-muted-foreground" dateTime={assignment.dueAt}>{formatDate(assignment.dueAt)}</time></li>)}</ul> : <EmptyState title="No upcoming assignments" description="Assignments you create for assigned subjects will appear here." illustration="document" />}
           </CardContent>
         </Card>
 
@@ -122,7 +134,7 @@ export function TeacherDashboard() {
           </CardContent>
         </Card>
       </div>
-      <p className="text-xs text-muted-foreground">Updated {data.checkedAt ? new Date(data.checkedAt).toLocaleString() : "just now"}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground" aria-live="polite"><span>Access is limited to classes and subjects assigned to your teacher profile.</span><span>{dashboard.isFetching ? "Updating live data…" : "Live refresh every 15 seconds"} · Last updated {data.checkedAt ? new Date(data.checkedAt).toLocaleString(undefined, { timeZone: "Africa/Addis_Ababa" }) : "—"}</span></div>
     </div>
   );
 }

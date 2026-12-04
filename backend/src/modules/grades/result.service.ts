@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  NotificationType,
   UserRole,
   ResultStatus,
   SemesterResult,
@@ -10,14 +11,11 @@ import {
   GradeLevel,
   AcademicYear,
   Semester,
-  Subject,
   User,
   GradingPolicyVersion,
   PromotionPolicyVersion,
-  Grade,
-  Assessment,
-  ClassSubject,
 } from '@prisma/client';
+import { createInAppNotifications } from '../../common/utils/in-app-notifications';
 
 export interface CalculateSemesterResultDto {
   studentId: string;
@@ -787,6 +785,32 @@ export class ResultService {
           newData: { status: 'APPROVED', approvedAt },
         },
       });
+      const student = await tx.student.findUnique({
+        where: { id: result.studentId },
+        select: {
+          userId: true,
+          parentRelations: {
+            where: { isVerified: true },
+            select: { parent: { select: { userId: true } } },
+          },
+        },
+      });
+      if (student) {
+        const recipients = [
+          student.userId,
+          ...student.parentRelations.map(({ parent }) => parent.userId),
+        ];
+        await createInAppNotifications(
+          tx,
+          recipients.map((userId) => ({
+            userId,
+            type: NotificationType.RESULT_PUBLISHED,
+            title: 'Semester results published',
+            body: 'Your semester result is now available.',
+            data: { resultId: id, studentId: result.studentId },
+          })),
+        );
+      }
       return updated;
     });
   }
@@ -831,6 +855,32 @@ export class ResultService {
           newData: { status: 'PUBLISHED', publishedAt },
         },
       });
+      const student = await tx.student.findUnique({
+        where: { id: result.studentId },
+        select: {
+          userId: true,
+          parentRelations: {
+            where: { isVerified: true },
+            select: { parent: { select: { userId: true } } },
+          },
+        },
+      });
+      if (student) {
+        const recipients = [
+          student.userId,
+          ...student.parentRelations.map(({ parent }) => parent.userId),
+        ];
+        await createInAppNotifications(
+          tx,
+          recipients.map((userId) => ({
+            userId,
+            type: NotificationType.RESULT_PUBLISHED,
+            title: 'Annual results published',
+            body: 'Your annual result is now available.',
+            data: { resultId: id, studentId: result.studentId },
+          })),
+        );
+      }
       return updated;
     });
   }

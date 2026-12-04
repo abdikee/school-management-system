@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { LoadingState, ErrorState, EmptyState, StatusBadge } from '@/components/feedback/Feedback';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -311,7 +312,7 @@ export function ExamCoordinatorExaminations() {
       sortable: true,
       render: (value) => (
         <StatusBadge
-          status={value === 'DRAFT' ? 'draft' : value === 'SCHEDULED' ? 'active' : value === 'COMPLETED' ? 'approved' : value === 'CANCELLED' ? 'error' : 'default'}
+          status={value === 'DRAFT' ? 'draft' : value === 'SCHEDULED' ? 'active' : value === 'COMPLETED' ? 'approved' : value === 'CANCELLED' ? 'error' : 'info'}
           label={value.replace('_', ' ')}
         />
       ),

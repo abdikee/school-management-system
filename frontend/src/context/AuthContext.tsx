@@ -1,14 +1,36 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import type { User, UserRole } from "@/types/api";
+
+const authStateStorage: StateStorage = {
+  getItem: (name) => {
+    if (typeof window === "undefined") return null;
+    return window.localStorage.getItem(name) ?? window.sessionStorage.getItem(name);
+  },
+  setItem: (name, value) => {
+    if (typeof window === "undefined") return;
+    const persistedState = JSON.parse(value) as { state?: { remember?: boolean } };
+    const remember = persistedState.state?.remember !== false;
+    const storage = remember ? window.localStorage : window.sessionStorage;
+    const otherStorage = remember ? window.sessionStorage : window.localStorage;
+    otherStorage.removeItem(name);
+    storage.setItem(name, value);
+  },
+  removeItem: (name) => {
+    if (typeof window === "undefined") return;
+    window.localStorage.removeItem(name);
+    window.sessionStorage.removeItem(name);
+  },
+};
 
 interface AuthState {
   user: User | null;
   accessToken: string | null;
   refreshToken: string | null;
+  remember: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
-  setAuth: (user: User, accessToken: string, refreshToken: string) => void;
+  setAuth: (user: User, accessToken: string, refreshToken: string, remember?: boolean) => void;
   clearAuth: () => void;
   setLoading: (loading: boolean) => void;
   updateUser: (user: Partial<User>) => void;
@@ -21,14 +43,16 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       accessToken: null,
       refreshToken: null,
+      remember: true,
       isAuthenticated: false,
       isLoading: false, // Changed from true to false
 
-      setAuth: (user, accessToken, refreshToken) =>
+      setAuth: (user, accessToken, refreshToken, remember = true) =>
         set({
           user,
           accessToken,
           refreshToken,
+          remember,
           isAuthenticated: true,
           isLoading: false,
         }),
@@ -58,9 +82,11 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "auth-storage",
+      storage: createJSONStorage(() => authStateStorage),
       partialize: (state) => ({
         user: state.user,
         accessToken: state.accessToken,
+        remember: state.remember,
         isAuthenticated: state.isAuthenticated,
       }),
       onRehydrateStorage: () => (state) => {

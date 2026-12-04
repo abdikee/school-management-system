@@ -193,7 +193,7 @@ export function AdminGrades() {
 
   const saveGradesMutation = useMutation({
     mutationFn: (records: Array<{ studentId: string; score: number; feedback?: string }>) =>
-      gradesApi.bulkCreateGrades(records.map(r => ({ ...r, assessmentId: selectedItem?.id! }))),
+      gradesApi.bulkCreateGrades({ assessmentId: selectedItem.id, classSubjectId: selectedItem.classSubjectId, grades: records }),
     onSuccess: () => {
       toast.success("Grades saved");
       if (selectedItem?.id) loadStudentsAndGrades(selectedItem.id);

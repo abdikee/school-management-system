@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { usersApi, gradesApi } from "@/services/api";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -18,7 +19,8 @@ import type { Student, Parent } from "@/types/api";
 import type { ReportCardRecord } from "@/types/api";
 
 export function ParentReportCards() {
-  const [selectedChildId, setSelectedChildId] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedChildId, setSelectedChildId] = useState(() => searchParams.get("studentId") ?? "");
 
   const { data: currentUser } = useQuery({
     queryKey: ["current-user"],
@@ -39,10 +41,16 @@ export function ParentReportCards() {
   const children: Student[] = parentData?.students || parentData?.children || [];
 
   useEffect(() => {
-    if (children.length > 0 && !selectedChildId) {
-      setSelectedChildId(children[0].id);
-    }
-  }, [children, selectedChildId]);
+    if (children.length === 0) return;
+    const requestedId = searchParams.get("studentId");
+    const nextId = requestedId && children.some((child: Student) => child.id === requestedId)
+      ? requestedId
+      : children.some((child: Student) => child.id === selectedChildId)
+        ? selectedChildId
+        : children[0].id;
+    if (nextId !== selectedChildId) setSelectedChildId(nextId);
+    if (nextId !== requestedId) setSearchParams({ studentId: nextId }, { replace: true });
+  }, [children, searchParams, selectedChildId, setSearchParams]);
 
   const selectedChild = children.find((c: Student) => c.id === selectedChildId);
 
@@ -89,7 +97,7 @@ export function ParentReportCards() {
         description={`Academic report cards for ${childName}`}
         action={
           children.length > 1 ? (
-            <Select value={selectedChildId} onValueChange={setSelectedChildId}>
+            <Select value={selectedChildId} onValueChange={(studentId) => { setSelectedChildId(studentId); setSearchParams({ studentId }, { replace: true }); }}>
               <SelectTrigger className="w-48">
                 <SelectValue placeholder="Select child" />
               </SelectTrigger>

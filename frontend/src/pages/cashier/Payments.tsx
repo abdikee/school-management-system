@@ -213,10 +213,21 @@ export function CashierPayments() {
                   variant="outline"
                   className="gap-2"
                   onClick={() => {
-                    financeApi.generateReceipt(receipt.id).catch(() => {
+                    const printWindow = window.open("about:blank", "_blank");
+                    if (!printWindow) {
+                      toast.error("Allow pop-ups to print the receipt.");
+                      return;
+                    }
+                    financeApi.generateReceipt(receipt.id).then((blob) => {
+                      const url = URL.createObjectURL(blob);
+                      printWindow.location.href = url;
+                      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                    }).catch(() => {
+                      printWindow.close();
                       toast.error("Receipt download failed.");
                     });
                   }}
+                  disabled={!receipt.receipt || receipt.receipt.status !== "ISSUED"}
                 >
                   <Receipt className="h-4 w-4" />
                   Print Receipt

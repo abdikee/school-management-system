@@ -11,7 +11,7 @@ describe('UsersService.createManagedAccount', () => {
     firstName: 'Aster',
     lastName: 'Bekele',
     phone: null,
-    role: UserRole.REGISTRAR,
+    role: UserRole.ADMIN,
     status: UserStatus.ACTIVE,
     schoolId: 'school-1',
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -39,13 +39,13 @@ describe('UsersService.createManagedAccount', () => {
 
   afterEach(() => hashSpy.mockRestore());
 
-  it('creates a staff account and audit event in the same transaction without returning a password hash', async () => {
+  it('creates an admin account and audit event in the same transaction without returning a password hash', async () => {
     const result = await service.createManagedAccount('actor-1', {
       email: ' STAFF@EXAMPLE.EDU.ET ',
       password: 'a-secure-password',
       firstName: ' Aster ',
       lastName: ' Bekele ',
-      role: 'REGISTRAR',
+      role: 'ADMIN',
       schoolId: 'school-1',
     });
 
@@ -57,7 +57,7 @@ describe('UsersService.createManagedAccount', () => {
         passwordHash: 'hashed-password',
         firstName: 'Aster',
         lastName: 'Bekele',
-        role: UserRole.REGISTRAR,
+        role: UserRole.ADMIN,
         status: UserStatus.ACTIVE,
       }),
     }));
@@ -88,6 +88,18 @@ describe('UsersService.createManagedAccount', () => {
       lastName: 'Bekele', role: 'REGISTRAR', schoolId: 'missing-school',
     })).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('treats a blank school identifier as no school assignment', async () => {
+    await service.createManagedAccount('actor-1', {
+      email: 'staff@example.edu.et', password: 'a-secure-password', firstName: 'Aster',
+      lastName: 'Bekele', role: 'ADMIN', schoolId: '  ',
+    });
+
+    expect(prisma.school.findUnique).not.toHaveBeenCalled();
+    expect(tx.user.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ schoolId: undefined }),
+    }));
   });
 
   it('prevents deactivating a Super Administrator account', async () => {

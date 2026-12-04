@@ -230,10 +230,11 @@ export class UsersService {
     },
   ) {
     const email = data.email.trim().toLowerCase();
+    const schoolId = data.schoolId?.trim() || undefined;
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) throw new ConflictException('User with this email already exists');
-    if (data.schoolId) {
-      const school = await this.prisma.school.findUnique({ where: { id: data.schoolId }, select: { id: true } });
+    if (schoolId) {
+      const school = await this.prisma.school.findUnique({ where: { id: schoolId }, select: { id: true } });
       if (!school) throw new NotFoundException('School not found');
     }
 
@@ -246,7 +247,7 @@ export class UsersService {
           firstName: data.firstName.trim(),
           lastName: data.lastName.trim(),
           phone: data.phone?.trim() || undefined,
-          schoolId: data.schoolId,
+          schoolId,
           role: data.role as UserRole,
           status: UserStatus.ACTIVE,
         },

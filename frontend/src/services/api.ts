@@ -1,10 +1,11 @@
 import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 import type { AuthTokens, LoginDto, RegisterDto, StudentRegistrationDto, StudentRegistrationResponse, ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, AcceptInvitationDto } from "@/types/api";
 import type { User, UserRole, UserStatus, Student, Teacher, Parent, School, AcademicYear, Semester, GradeLevel, Subject, Class, TimetableEntry, Message, Announcement, Notification, FeeStructure, Invoice, Payment, AssessmentType, Assessment, Grade, SearchResponse, Department, Stream, SubjectCombination, GradingPolicyVersion, PromotionPolicyVersion, TeacherAssignment, TeacherAssignmentHistory, SchoolDayConfig, Period, Classroom, Timetable, StudentStream, AdmissionApplication, EnrollmentHistory, TransferRequest, WithdrawalRequest, GuardianLink, Examination, ExaminationStatus, ExaminationType, ExamSchedule, ExamAttendance, MarkHistory, ClassSubject, ExamAttendanceStatus, PaginatedResponse, MarkStatus, ExamMark, MarkEntryRequest, BulkMarkEntryRequest, ReviewQueueItem, MarkCorrectionRequest, MarkCorrectionProcess, MarkEntryProgress, ExamScheduleStatistics } from "@/types/api";
-import type { DashboardOverview, PrincipalDashboard, TeacherDashboard, StudentDashboard, ParentDashboard } from "@/types/api";
+import type { DashboardOverview, AcademicDirectorDashboard, RegistrarDashboard, PrincipalDashboard, TeacherDashboard, StudentDashboard, ParentDashboard, NotificationPreferences } from "@/types/api";
 import type { CreateStudentAssignmentInput, StudentAssignmentRecord, StudentAssignmentSubmission, TeachingSubjectRecord } from "@/types/api";
 import type { AttendanceSummary, StudentAttendanceReport, ClassAttendanceReport, AttendanceTrends } from "@/types/api";
 import type { GradeSummary, StudentGradeReport, ClassGradeReport } from "@/types/api";
+import { clearStoredAuth, readStoredAuth, storeRefreshedAccessToken } from "@/lib/auth-storage";
 import type { SemesterResultRecord, AnnualResultRecord } from "@/types/api";
 import type { ReportCardRecord } from "@/types/api";
 import type { FinanceDashboard, FeeCollectionReport, EnrollmentReport, TeacherWorkloadReport } from "@/types/api";
@@ -21,10 +22,42 @@ const api: AxiosInstance = axios.create({
   withCredentials: true, // Important for cookies (refresh token)
 });
 
+type RawPaginatedResponse<T> =
+  | PaginatedResponse<T>
+  | {
+      data: T[];
+      total: number;
+      page?: number;
+      pageSize?: number;
+      skip?: number;
+      take?: number;
+    };
+
+const getPaginatedResponse = <T, P extends { skip?: number; take?: number }>(
+  url: string,
+  params?: P,
+): Promise<PaginatedResponse<T>> =>
+  (api.get(url, { params }) as unknown as Promise<RawPaginatedResponse<T>>).then((response) => {
+    if ("meta" in response) return response;
+
+    const limit = response.pageSize ?? params?.take ?? 10;
+    const safeLimit = limit > 0 ? limit : 10;
+    const skip = response.skip ?? params?.skip ?? 0;
+    return {
+      data: response.data,
+      meta: {
+        total: response.total,
+        page: response.page ?? Math.floor(skip / safeLimit) + 1,
+        limit: safeLimit,
+        totalPages: Math.ceil(response.total / safeLimit),
+      },
+    };
+  });
+
 // Request interceptor - add access token to requests
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const accessToken = localStorage.getItem("accessToken");
+    const { accessToken } = readStoredAuth();
     if (accessToken && config.headers) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
@@ -72,8 +105,7 @@ api.interceptors.response.use(
 
       if (isAuthEndpoint) {
         // Clear auth and redirect to login
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("user");
+        clearStoredAuth();
         window.location.href = "/login";
         return Promise.reject(error);
       }
@@ -102,7 +134,7 @@ api.interceptors.response.use(
         const { accessToken } = response.data;
 
         if (accessToken) {
-          localStorage.setItem("accessToken", accessToken);
+          storeRefreshedAccessToken(accessToken);
           processQueue(null, accessToken);
 
           // Retry original request with new token
@@ -115,8 +147,7 @@ api.interceptors.response.use(
       } catch (refreshError) {
         processQueue(refreshError, null);
         // Clear auth and redirect to login
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("user");
+        clearStoredAuth();
         window.location.href = "/login";
         return Promise.reject(refreshError);
       } finally {
@@ -164,9 +195,9 @@ export const healthApi = {
 export const usersApi = {
   // General
   getAll: (params?: { skip?: number; take?: number; role?: UserRole; status?: UserStatus; classId?: string; search?: string }): Promise<PaginatedResponse<User>> =>
-    api.get("/users", { params }) as unknown as Promise<PaginatedResponse<User>>,
+    getPaginatedResponse<User, typeof params>("/users", params),
   getUsers: (params?: { skip?: number; take?: number; role?: UserRole; status?: UserStatus; classId?: string; search?: string }): Promise<PaginatedResponse<User>> =>
-    api.get("/users", { params }) as unknown as Promise<PaginatedResponse<User>>,
+    getPaginatedResponse<User, typeof params>("/users", params),
   getProfile: (): Promise<User> => api.get("/users/profile") as unknown as Promise<User>,
   updateProfile: (data: Partial<User>): Promise<User> => api.put("/users/profile", data) as unknown as Promise<User>,
   getById: (id: string): Promise<User> => api.get(`/users/${id}`) as unknown as Promise<User>,
@@ -289,7 +320,7 @@ export const academicApi = {
   // Schools
   createSchool: (data: any): Promise<School> => api.post("/academic/schools", data) as unknown as Promise<School>,
   getSchools: (params?: { skip?: number; take?: number; search?: string }): Promise<PaginatedResponse<School>> =>
-    api.get("/academic/schools", { params }) as unknown as Promise<PaginatedResponse<School>>,
+    getPaginatedResponse<School, typeof params>("/academic/schools", params),
   getSchoolById: (id: string): Promise<School> => api.get(`/academic/schools/${id}`) as unknown as Promise<School>,
   updateSchool: (id: string, data: Partial<School>): Promise<School> => api.put(`/academic/schools/${id}`, data) as unknown as Promise<School>,
   deleteSchool: (id: string): Promise<void> => api.delete(`/academic/schools/${id}`) as unknown as Promise<void>,
@@ -495,6 +526,10 @@ export const communicationApi = {
   markAllNotificationsAsRead: (): Promise<void> => api.put("/communication/notifications/read-all") as unknown as Promise<void>,
   markAllNotificationsRead: (): Promise<void> => api.put("/communication/notifications/read-all") as unknown as Promise<void>,
   deleteNotification: (id: string): Promise<void> => api.delete(`/communication/notifications/${id}`) as unknown as Promise<void>,
+  getNotificationPreferences: (): Promise<NotificationPreferences> =>
+    api.get("/communication/notifications/preferences") as unknown as Promise<NotificationPreferences>,
+  updateNotificationPreferences: (preferences: NotificationPreferences): Promise<NotificationPreferences> =>
+    api.patch("/communication/notifications/preferences", preferences) as unknown as Promise<NotificationPreferences>,
 };
 
 // Reports API
@@ -502,18 +537,16 @@ export const reportsApi = {
   // Dashboard
   getDashboardOverview: (params?: { schoolId?: string; academicYearId?: string }): Promise<DashboardOverview> =>
     api.get("/reports/dashboard", { params }) as unknown as Promise<DashboardOverview>,
+  getAcademicDirectorDashboard: (): Promise<AcademicDirectorDashboard> =>
+    api.get("/reports/dashboard/academic-director") as unknown as Promise<AcademicDirectorDashboard>,
+  getRegistrarDashboard: (): Promise<RegistrarDashboard> =>
+    api.get("/reports/dashboard/registrar") as unknown as Promise<RegistrarDashboard>,
   getPrincipalDashboard: (): Promise<PrincipalDashboard> =>
     api.get("/reports/dashboard/principal") as unknown as Promise<PrincipalDashboard>,
   getTeacherDashboard: (): Promise<TeacherDashboard> =>
     api.get("/reports/dashboard/teacher") as unknown as Promise<TeacherDashboard>,
   getStudentDashboard: (): Promise<StudentDashboard> => api.get("/reports/dashboard/student") as unknown as Promise<StudentDashboard>,
   getParentDashboard: (): Promise<ParentDashboard> => api.get("/reports/dashboard/parent") as unknown as Promise<ParentDashboard>,
-  getAdmissionStatistics: (academicYearId?: string): Promise<{ total: number; submitted: number; underReview: number; correctionRequested: number; approved: number; rejected: number }> =>
-    api.get("/admissions/statistics", { params: { academicYearId } }) as unknown as Promise<{ total: number; submitted: number; underReview: number; correctionRequested: number; approved: number; rejected: number }>,
-  getTransferStatistics: (academicYearId?: string): Promise<{ total: number; requested: number; completed: number }> =>
-    api.get("/transfers-withdrawals/transfers/statistics", { params: { academicYearId } }) as unknown as Promise<{ total: number; requested: number; completed: number }>,
-  getWithdrawalStatistics: (academicYearId?: string): Promise<{ total: number; requested: number; completed: number }> =>
-    api.get("/transfers-withdrawals/withdrawals/statistics", { params: { academicYearId } }) as unknown as Promise<{ total: number; requested: number; completed: number }>,
 
   // Attendance Reports
   getAttendanceSummary: (params?: { schoolId?: string; academicYearId?: string; classId?: string; studentId?: string; dateFrom?: string; dateTo?: string }): Promise<AttendanceSummary> =>
@@ -732,7 +765,7 @@ export const gradesApi = {
   getSubjectsForStudent: (studentId: string): Promise<Subject[] & { data?: Subject[] }> =>
     api.get(`/grades/students/${studentId}/subjects`) as unknown as Promise<Subject[] & { data?: Subject[] }>,
   createGrade: (data: any): Promise<Grade> => api.post("/grades/grades", data) as unknown as Promise<Grade>,
-  bulkCreateGrades: (grades: any[] | { assessmentId: string; grades?: any[]; records?: any[]; submit?: boolean }): Promise<void> => api.post("/grades/grades/bulk", grades) as unknown as Promise<void>,
+  bulkCreateGrades: (data: { assessmentId: string; classSubjectId: string; grades: Array<{ studentId: string; score: number; feedback?: string; isPublished?: boolean }>; submit?: boolean }): Promise<void> => api.post("/grades/grades/bulk", data) as unknown as Promise<void>,
   updateGrade: (id: string, data: Partial<Grade>): Promise<Grade> => api.put(`/grades/grades/${id}`, data) as unknown as Promise<Grade>,
   deleteGrade: (id: string): Promise<void> => api.delete(`/grades/grades/${id}`) as unknown as Promise<void>,
   publishGrade: (id: string): Promise<void> => api.put(`/grades/grades/${id}/publish`) as unknown as Promise<void>,
@@ -852,10 +885,35 @@ export const financeApi = {
   getPayments: (params?: { skip?: number; take?: number; invoiceId?: string; studentId?: string; paidAtFrom?: string; paidAtTo?: string; method?: string; search?: string }): Promise<PaginatedResponse<Payment>> =>
     api.get("/finance/payments", { params }) as unknown as Promise<PaginatedResponse<Payment>>,
   getPaymentById: (id: string): Promise<Payment> => api.get(`/finance/payments/${id}`) as unknown as Promise<Payment>,
-  createPayment: (data: { invoiceId: string; amount: number; method: string; reference?: string; notes?: string }): Promise<Payment> => api.post("/finance/payments", data) as unknown as Promise<Payment>,
+  createPayment: (data: { invoiceId: string; amount: number; method: string; reference?: string; notes?: string; idempotencyKey?: string }): Promise<Payment> => {
+    const { idempotencyKey, ...payment } = data;
+    return api.post("/finance/payments", payment, {
+      headers: { "Idempotency-Key": idempotencyKey ?? crypto.randomUUID() },
+    }) as unknown as Promise<Payment>;
+  },
   updatePayment: (id: string, data: Partial<Payment>): Promise<Payment> => api.put(`/finance/payments/${id}`, data) as unknown as Promise<Payment>,
-  deletePayment: (id: string): Promise<void> => api.delete(`/finance/payments/${id}`) as unknown as Promise<void>,
-  generateReceipt: (id: string): Promise<Blob> => api.get(`/finance/payments/${id}/receipt`, { responseType: "blob" }) as unknown as Promise<Blob>,
+  generateReceipt: async (id: string): Promise<Blob> => {
+    const payment = await financeApi.getPaymentById(id);
+    if (!payment.receipt?.receiptNumber || payment.receipt.status !== "ISSUED") {
+      throw new Error("An issued receipt is not available for this payment");
+    }
+
+    const escapeHtml = (value: string) =>
+      value.replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[character] ?? character);
+    const student = payment.invoice?.student?.user;
+    const studentName = [student?.firstName, student?.lastName].filter(Boolean).join(" ") || "Student";
+    const invoiceNumber = payment.invoice?.invoiceNumber ?? payment.invoiceId;
+    const amount = payment.amount.toLocaleString();
+    const paidAt = new Date(payment.paidAt).toLocaleString();
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Receipt ${escapeHtml(payment.receipt.receiptNumber)}</title><style>body{font:16px Arial,sans-serif;max-width:680px;margin:48px auto;padding:24px;color:#17211b}h1{color:#176b45}dl{display:grid;grid-template-columns:180px 1fr;gap:14px}dt{font-weight:bold}footer{margin-top:48px;border-top:1px solid #ccc;padding-top:16px;color:#555}@media print{body{margin:0}}</style></head><body><h1>School payment receipt</h1><p>Receipt number: <strong>${escapeHtml(payment.receipt.receiptNumber)}</strong></p><dl><dt>Student</dt><dd>${escapeHtml(studentName)}</dd><dt>Invoice</dt><dd>${escapeHtml(invoiceNumber)}</dd><dt>Amount</dt><dd>${escapeHtml(amount)}</dd><dt>Payment method</dt><dd>${escapeHtml(payment.method.replaceAll("_", " "))}</dd><dt>Reference</dt><dd>${escapeHtml(payment.reference ?? "—")}</dd><dt>Received</dt><dd>${escapeHtml(paidAt)}</dd></dl><footer>Official payment record</footer><script>window.addEventListener("load",()=>window.print())</script></body></html>`;
+    return new Blob([html], { type: "text/html;charset=utf-8" });
+  },
 };
 
 export default api;

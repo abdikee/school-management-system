@@ -92,14 +92,14 @@ export class ReportsService {
       throw new ForbiddenException('Your account is not assigned to the required school role');
     }
 
-    const academicYear = await this.prisma.academicYear.findFirst({
+    const academicYear = (await this.prisma.academicYear.findFirst({
       where: {
         schoolId: user.schoolId,
         OR: [{ isCurrent: true }, { status: AcademicYearStatus.ACTIVE }],
       },
       orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
       select: { id: true, name: true, status: true, startDate: true, endDate: true },
-    });
+    })) ?? null;
     const semester = academicYear
       ? await this.prisma.semester.findFirst({
           where: { academicYearId: academicYear.id, status: SemesterStatus.ACTIVE },
@@ -108,7 +108,7 @@ export class ReportsService {
         })
       : null;
 
-    return { school: user.school, schoolId: user.schoolId, academicYear, semester };
+    return { school: user.school, schoolId: user.schoolId, academicYear, semester: semester ?? null };
   }
 
   // ============================================
@@ -667,7 +667,9 @@ export class ReportsService {
     const where: Prisma.InvoiceWhereInput = {};
     if (academicYearId) where.academicYearId = academicYearId;
     if (schoolId) {
-      where.student = { class: { gradeLevel: { schoolId } } };
+      where.student = {
+        OR: [{ user: { schoolId } }, { class: { gradeLevel: { schoolId } } }],
+      };
     }
     if (dateFrom || dateTo) {
       where.dueDate = {};
@@ -675,9 +677,14 @@ export class ReportsService {
       if (dateTo) where.dueDate.lte = dateTo;
     }
 
-    const schoolTimezone = schoolId
-      ? (await this.prisma.school.findUnique({ where: { id: schoolId }, select: { timezone: true } }))?.timezone ?? 'Africa/Addis_Ababa'
-      : 'Africa/Addis_Ababa';
+    const school = schoolId
+      ? await this.prisma.school.findUnique({
+          where: { id: schoolId },
+          select: { currency: true, timezone: true },
+        })
+      : null;
+    const schoolTimezone = school?.timezone ?? 'Africa/Addis_Ababa';
+    const now = new Date();
     const localParts = new Intl.DateTimeFormat('en-CA', {
       timeZone: schoolTimezone,
       year: 'numeric', month: '2-digit', day: '2-digit',
@@ -709,17 +716,24 @@ export class ReportsService {
       totalCollected,
       todayCollected,
       monthCollected,
-      pendingRevenue,
-      overdueRevenue,
+      openInvoices,
       byStatus,
       byFeeStructure,
       monthlyRevenue,
       recentPayments,
+      pendingRefunds,
+      recentReceipts,
     ] = await Promise.all([
       this.prisma.invoice.count({ where }),
-      this.prisma.invoice.count({ where: { ...where, status: InvoiceStatus.PENDING } }),
       this.prisma.invoice.count({
-        where: { ...where, status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIAL] }, dueDate: { lt: new Date() } },
+        where: { ...where, status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIAL] } },
+      }),
+      this.prisma.invoice.count({
+        where: {
+          ...where,
+          status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIAL, InvoiceStatus.OVERDUE] },
+          dueDate: { lt: now },
+        },
       }),
       this.prisma.invoice.count({ where: { ...where, status: InvoiceStatus.PAID } }),
       this.prisma.invoice.count({ where: { ...where, status: InvoiceStatus.PARTIAL } }),
@@ -730,13 +744,9 @@ export class ReportsService {
       this.prisma.payment.aggregate({ where: { invoice: where }, _sum: { amount: true } }),
       this.prisma.payment.aggregate({ where: { invoice: where, paidAt: { gte: todayStart, lt: tomorrowStart } }, _sum: { amount: true } }),
       this.prisma.payment.aggregate({ where: { invoice: where, paidAt: { gte: monthStart, lt: tomorrowStart } }, _sum: { amount: true } }),
-      this.prisma.invoice.aggregate({
-        where: { ...where, status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIAL] } },
-        _sum: { totalAmount: true },
-      }),
-      this.prisma.invoice.aggregate({
-        where: { ...where, status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIAL] }, dueDate: { lt: new Date() } },
-        _sum: { totalAmount: true },
+      this.prisma.invoice.findMany({
+        where: { ...where, status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIAL, InvoiceStatus.OVERDUE] } },
+        select: { totalAmount: true, dueDate: true, payments: { select: { amount: true } } },
       }),
       this.prisma.invoice.groupBy({
         by: ['status'],
@@ -772,6 +782,38 @@ export class ReportsService {
           recordedBy: true,
         },
       }),
+      this.prisma.refund.count({
+        where: {
+          status: { in: [RefundStatus.REQUESTED, RefundStatus.APPROVED] },
+          ...(schoolId
+            ? {
+                student: {
+                  OR: [{ user: { schoolId } }, { class: { gradeLevel: { schoolId } } }],
+                },
+              }
+            : {}),
+        },
+      }),
+      this.prisma.receipt.findMany({
+        where: schoolId
+          ? {
+              student: {
+                OR: [{ user: { schoolId } }, { class: { gradeLevel: { schoolId } } }],
+              },
+            }
+          : {},
+        orderBy: { receivedAt: 'desc' },
+        take: 10,
+        select: {
+          id: true,
+          receiptNumber: true,
+          amount: true,
+          paymentMethod: true,
+          receivedAt: true,
+          status: true,
+          student: { select: { studentId: true, user: { select: { firstName: true, lastName: true } } } },
+        },
+      }),
     ]);
 
     const feeStructureDetails = await this.prisma.feeStructure.findMany({
@@ -798,10 +840,20 @@ export class ReportsService {
       const overdue = invoices
         .filter(
           (invoice) =>
-            (invoice.status === InvoiceStatus.PENDING || invoice.status === InvoiceStatus.PARTIAL) &&
-            invoice.dueDate < new Date(),
+            new Set<InvoiceStatus>([
+              InvoiceStatus.PENDING,
+              InvoiceStatus.PARTIAL,
+              InvoiceStatus.OVERDUE,
+            ]).has(invoice.status) &&
+            invoice.dueDate < now,
         )
-        .reduce((sum, invoice) => sum + invoice.totalAmount, 0);
+        .reduce(
+          (sum, invoice) => sum + Math.max(
+            invoice.totalAmount - invoice.payments.reduce((paymentSum, payment) => paymentSum + payment.amount, 0),
+            0,
+          ),
+          0,
+        );
       return {
         feeStructure: detail,
         count: fs._count.id,
@@ -823,14 +875,26 @@ export class ReportsService {
     const monthlyRevenueArray = Array.from(monthlyMap.entries())
       .map(([month, amount]) => ({ month, amount }))
       .sort((a, b) => a.month.localeCompare(b.month));
+    const pendingAmount = openInvoices.reduce((sum, invoice) => {
+      const paid = invoice.payments.reduce((paymentSum, payment) => paymentSum + payment.amount, 0);
+      return sum + Math.max(invoice.totalAmount - paid, 0);
+    }, 0);
+    const overdueAmount = openInvoices.reduce((sum, invoice) => {
+      if (invoice.dueDate >= now) return sum;
+      const paid = invoice.payments.reduce((paymentSum, payment) => paymentSum + payment.amount, 0);
+      return sum + Math.max(invoice.totalAmount - paid, 0);
+    }, 0);
 
     return {
+      currency: school?.currency ?? null,
       totalRevenue: totalRevenue._sum.totalAmount ?? 0,
-      pendingAmount: pendingRevenue._sum.totalAmount ?? 0,
-      overdueAmount: overdueRevenue._sum.totalAmount ?? 0,
+      pendingAmount,
+      overdueAmount,
       collectedAmount: totalCollected._sum.amount ?? 0,
       todayCollectedAmount: todayCollected._sum.amount ?? 0,
       monthCollectedAmount: monthCollected._sum.amount ?? 0,
+      pendingRefunds,
+      recentReceipts,
       recentPayments,
       invoices: {
         total: totalInvoices,
@@ -841,8 +905,8 @@ export class ReportsService {
       },
       revenue: {
         collected: totalCollected._sum.amount ?? 0,
-        pending: pendingRevenue._sum.totalAmount ?? 0,
-        overdue: overdueRevenue._sum.totalAmount ?? 0,
+        pending: pendingAmount,
+        overdue: overdueAmount,
       },
       byStatus: byStatus.map((s) => ({ status: s.status, count: s._count.id, totalAmount: s._sum.totalAmount ?? 0 })),
       byFeeStructure: byFeeStructureDetailed,
@@ -1137,6 +1201,7 @@ export class ReportsService {
       pendingMarks,
       upcomingAssessments,
       upcomingExaminations,
+      upcomingAssignments,
       todayTimetable,
       attendanceByStatus,
       progress,
@@ -1166,6 +1231,7 @@ export class ReportsService {
         take: 5,
         select: { id: true, date: true, startTime: true, endTime: true, room: true, examination: { select: { id: true, name: true } }, classSubject: { select: { class: { select: { name: true } } } }, subject: { select: { name: true } } },
       }) : [],
+      this.assignmentsService.getUpcomingTeachingAssignments(userId, 5),
       this.prisma.timetableEntry.findMany({
         where: { teacherId: teacher.id, isActive: true, dayOfWeek },
         orderBy: { startTime: 'asc' },
@@ -1206,6 +1272,7 @@ export class ReportsService {
       todaySessions,
       upcomingAssessments,
       upcomingExaminations,
+      upcomingAssignments,
       attendance: {
         rate: attendanceTotals.total ? Math.round((attendanceTotals.attended / attendanceTotals.total) * 10000) / 100 : 0,
         records: attendanceTotals.total,
@@ -1230,14 +1297,23 @@ export class ReportsService {
         status: true,
         classId: true,
         gradeLevelId: true,
-        user: { select: { id: true, firstName: true, lastName: true, email: true, schoolId: true } },
-        gradeLevel: { select: { id: true, name: true } },
+        user: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            schoolId: true,
+            school: { select: { currency: true } },
+          },
+        },
+        gradeLevel: { select: { id: true, name: true, schoolId: true } },
         class: {
           select: {
             id: true,
             name: true,
             gradeLevelId: true,
-            gradeLevel: { select: { id: true, name: true } },
+            gradeLevel: { select: { id: true, name: true, schoolId: true } },
             academicYear: { select: { id: true, name: true, isCurrent: true } },
           },
         },
@@ -1258,6 +1334,7 @@ export class ReportsService {
           })
         : null);
     const gradeLevel = student.class?.gradeLevel ?? student.gradeLevel;
+    const schoolId = student.user.schoolId ?? student.class?.gradeLevel.schoolId ?? student.gradeLevel?.schoolId;
     const now = new Date();
     const examDateFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const yearScope = academicYear ? { academicYearId: academicYear.id } : undefined;
@@ -1270,7 +1347,8 @@ export class ReportsService {
       announcements,
       assignments,
       examSchedules,
-      pendingInvoices,
+      openInvoices,
+      recentPayments,
       unreadNotifications,
     ] = await Promise.all([
       this.prisma.attendance.groupBy({
@@ -1327,30 +1405,33 @@ export class ReportsService {
             },
           })
         : Promise.resolve([]),
-      this.prisma.announcement.findMany({
-        where: {
-          isPublished: true,
-          targetRoles: { has: UserRole.STUDENT },
-          AND: [
-            {
-              OR: [
-                { targetClassId: null },
-                ...(student.classId ? [{ targetClassId: student.classId }] : []),
+      schoolId
+        ? this.prisma.announcement.findMany({
+            where: {
+              isPublished: true,
+              targetRoles: { has: UserRole.STUDENT },
+              author: { schoolId },
+              AND: [
+                {
+                  OR: [
+                    { targetClassId: null },
+                    ...(student.classId ? [{ targetClassId: student.classId }] : []),
+                  ],
+                },
+                {
+                  OR: [
+                    { targetGradeLevelId: null },
+                    ...(gradeLevel ? [{ targetGradeLevelId: gradeLevel.id }] : []),
+                  ],
+                },
+                { OR: [{ expiresAt: null }, { expiresAt: { gte: now } }] },
               ],
             },
-            {
-              OR: [
-                { targetGradeLevelId: null },
-                ...(gradeLevel ? [{ targetGradeLevelId: gradeLevel.id }] : []),
-              ],
-            },
-            { OR: [{ expiresAt: null }, { expiresAt: { gte: now } }] },
-          ],
-        },
-        orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-        take: 8,
-        select: { id: true, title: true, body: true, publishedAt: true, expiresAt: true },
-      }),
+            orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+            take: 8,
+            select: { id: true, title: true, body: true, publishedAt: true, expiresAt: true },
+          })
+        : Promise.resolve([]),
       this.assignmentsService.getDashboardAssignments(userId, 5),
       student.classId && academicYear
         ? this.prisma.examSchedule.findMany({
@@ -1400,10 +1481,28 @@ export class ReportsService {
             },
           })
         : Promise.resolve([]),
-      this.prisma.invoice.count({
+      this.prisma.invoice.findMany({
         where: {
           studentId: student.id,
           status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIAL, InvoiceStatus.OVERDUE] },
+        },
+        select: {
+          totalAmount: true,
+          payments: { select: { amount: true } },
+        },
+      }),
+      this.prisma.payment.findMany({
+        where: { invoice: { studentId: student.id } },
+        orderBy: { paidAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          amount: true,
+          method: true,
+          paidAt: true,
+          reference: true,
+          receipt: { select: { receiptNumber: true, status: true } },
+          invoice: { select: { feeStructure: { select: { name: true } } } },
         },
       }),
       this.prisma.notification.count({ where: { userId, isRead: false } }),
@@ -1431,9 +1530,16 @@ export class ReportsService {
         EXCUSED: 0,
       },
     );
-    const annualResult = annualResults[0] ?? null;
+    const annualResult: (typeof annualResults)[number] | null = annualResults.length
+      ? annualResults[0]
+      : null;
     const latestOverallScore = annualResult?.overallScore ?? semesterResults[0]?.overallScore ?? null;
     const latestSubjectResults = semesterResults[0]?.subjectResults ?? annualResult?.subjectResults;
+    const pendingInvoices = openInvoices.length;
+    const outstandingAmount = openInvoices.reduce((sum, invoice) => {
+      const paid = invoice.payments.reduce((paymentSum, payment) => paymentSum + payment.amount, 0);
+      return sum + Math.max(invoice.totalAmount - paid, 0);
+    }, 0);
 
     return {
       student: {
@@ -1467,7 +1573,12 @@ export class ReportsService {
         subjects: Array.isArray(latestSubjectResults) ? latestSubjectResults.length : 0,
         studentId: student.id,
       },
-      fees: { pendingInvoices },
+      fees: {
+        pendingInvoices,
+        outstandingAmount,
+        currency: student.user.school?.currency ?? null,
+      },
+      recentPayments,
       notifications: unreadNotifications,
       results: { semesters: semesterResults, annual: annualResult },
       reportCards,
@@ -1487,11 +1598,25 @@ export class ReportsService {
         id: true,
         parentRelations: {
           where: { isVerified: true },
-          select: { student: { select: { userId: true } } },
+          select: {
+            student: {
+              select: {
+                userId: true,
+                user: { select: { schoolId: true } },
+                class: { select: { gradeLevel: { select: { schoolId: true } } } },
+                gradeLevel: { select: { schoolId: true } },
+              },
+            },
+          },
         },
       },
     });
     if (!parent) throw new ForbiddenException('Parent account is not linked to a parent profile');
+    const linkedSchoolIds = [...new Set(
+      parent.parentRelations
+        .map(({ student }) => student.user.schoolId ?? student.class?.gradeLevel.schoolId ?? student.gradeLevel?.schoolId)
+        .filter((schoolId): schoolId is string => typeof schoolId === 'string'),
+    )];
 
     const [children, announcements, unreadNotifications] = await Promise.all([Promise.all(parent.parentRelations.map(async ({ student }) => {
       const dashboard = await this.getStudentDashboard(student.userId);
@@ -1511,18 +1636,416 @@ export class ReportsService {
         reportCards: dashboard.reportCards,
         assignments: dashboard.assignments,
         examSchedules: dashboard.examSchedules,
+        recentPayments: dashboard.recentPayments,
       };
-    })), this.prisma.announcement.findMany({
-      where: { isPublished: true, targetRoles: { has: UserRole.PARENT }, OR: [{ expiresAt: null }, { expiresAt: { gte: new Date() } }] },
-      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-      take: 8,
-      select: { id: true, title: true, body: true, publishedAt: true, expiresAt: true },
-    }), this.prisma.notification.count({ where: { userId, isRead: false } })]);
+    })), linkedSchoolIds.length
+      ? this.prisma.announcement.findMany({
+          where: {
+            isPublished: true,
+            targetRoles: { has: UserRole.PARENT },
+            author: { schoolId: { in: linkedSchoolIds } },
+            OR: [{ expiresAt: null }, { expiresAt: { gte: new Date() } }],
+          },
+          orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+          take: 8,
+          select: { id: true, title: true, body: true, publishedAt: true, expiresAt: true },
+        })
+      : Promise.resolve([]), this.prisma.notification.count({ where: { userId, isRead: false } })]);
 
     return {
       children,
       announcements,
       unreadNotifications,
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
+  async getAcademicDirectorDashboard(userId: string) {
+    const context = await this.getSchoolRoleContext(userId, UserRole.ACADEMIC_DIRECTOR);
+    const { schoolId, academicYear } = context;
+    const reportingSemester =
+      context.semester ??
+      (academicYear
+        ? await this.prisma.semester.findFirst({
+            where: { academicYearId: academicYear.id, status: SemesterStatus.CLOSED },
+            orderBy: { endDate: 'desc' },
+            select: { id: true, name: true, status: true, startDate: true, endDate: true },
+          })
+        : null);
+    const yearScope = academicYear ? { academicYearId: academicYear.id } : {};
+    const resultScope = { ...yearScope, gradeLevel: { schoolId } };
+    const finalizedStatuses = [ResultStatus.APPROVED, ResultStatus.PUBLISHED];
+    const markWhere: Prisma.GradeWhereInput = {
+      classSubject: { class: { ...yearScope, gradeLevel: { schoolId } } },
+    };
+    const semesterResultWhere: Prisma.SemesterResultWhereInput = {
+      ...resultScope,
+      ...(reportingSemester ? { semesterId: reportingSemester.id } : {}),
+    };
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const [
+      activeStudents,
+      teachers,
+      classes,
+      subjects,
+      classSubjects,
+      marksByStatus,
+      semesterResults,
+      incompleteSemesterResults,
+      incompleteAnnualResults,
+      atRiskSemesterResults,
+      atRiskAnnualResults,
+      classAverages,
+      subjectResults,
+      upcomingExams,
+      promotionsByStatus,
+    ] = await Promise.all([
+      this.prisma.student.count({
+        where: {
+          status: UserStatus.ACTIVE,
+          user: { schoolId, status: UserStatus.ACTIVE },
+        },
+      }),
+      this.prisma.teacher.count({
+        where: { employmentStatus: EmployeeStatus.ACTIVE, user: { schoolId, status: UserStatus.ACTIVE } },
+      }),
+      this.prisma.class.count({ where: { ...yearScope, gradeLevel: { schoolId } } }),
+      this.prisma.subject.count({ where: { gradeLevel: { schoolId } } }),
+      this.prisma.classSubject.count({
+        where: { class: { ...yearScope, gradeLevel: { schoolId } } },
+      }),
+      this.prisma.grade.groupBy({
+        by: ['markStatus'],
+        where: markWhere,
+        _count: { _all: true },
+      }),
+      academicYear
+        ? this.prisma.semesterResult.aggregate({
+            where: { ...semesterResultWhere, status: { in: finalizedStatuses } },
+            _avg: { overallScore: true },
+            _count: { _all: true },
+          })
+        : Promise.resolve({ _avg: { overallScore: null }, _count: { _all: 0 } }),
+      academicYear
+        ? this.prisma.semesterResult.count({
+            where: { ...semesterResultWhere, passFailStatus: 'INCOMPLETE' },
+          })
+        : Promise.resolve(0),
+      academicYear
+        ? this.prisma.annualResult.count({
+            where: { ...resultScope, passFailStatus: 'INCOMPLETE' },
+          })
+        : Promise.resolve(0),
+      academicYear
+        ? this.prisma.semesterResult.count({
+            where: {
+              ...semesterResultWhere,
+              passFailStatus: 'FAIL',
+              status: { in: finalizedStatuses },
+            },
+          })
+        : Promise.resolve(0),
+      academicYear
+        ? this.prisma.annualResult.count({
+            where: {
+              ...resultScope,
+              passFailStatus: 'FAIL',
+              status: { in: finalizedStatuses },
+            },
+          })
+        : Promise.resolve(0),
+      academicYear
+        ? this.prisma.semesterResult.groupBy({
+            by: ['classId'],
+            where: {
+              ...semesterResultWhere,
+              status: { in: finalizedStatuses },
+              classId: { not: null },
+            },
+            _avg: { overallScore: true },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+      academicYear
+        ? this.prisma.semesterResult.findMany({
+            where: { ...semesterResultWhere, status: { in: finalizedStatuses } },
+            select: { subjectResults: true },
+          })
+        : Promise.resolve([]),
+      this.prisma.examSchedule.findMany({
+        where: {
+          status: ExamScheduleStatus.PUBLISHED,
+          date: { gte: today },
+          examination: { status: { in: [ExaminationStatus.SCHEDULED, ExaminationStatus.IN_PROGRESS] } },
+          classSubject: { class: { ...yearScope, gradeLevel: { schoolId } } },
+        },
+        orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+        take: 8,
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          endTime: true,
+          room: true,
+          examination: { select: { id: true, name: true, status: true } },
+          subject: { select: { id: true, name: true } },
+          classSubject: { select: { class: { select: { id: true, name: true } } } },
+        },
+      }),
+      academicYear
+        ? this.prisma.promotionRecord.groupBy({
+            by: ['status'],
+            where: { academicYearId: academicYear.id, academicYear: { schoolId } },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const classIds = classAverages
+      .map((row) => row.classId)
+      .filter((id): id is string => id !== null);
+    const classDetails = classIds.length
+      ? await this.prisma.class.findMany({
+          where: { id: { in: classIds }, gradeLevel: { schoolId } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const subjectAverageMap = new Map<string, { name: string; count: number; total: number }>();
+    for (const result of subjectResults) {
+      if (!Array.isArray(result.subjectResults)) continue;
+      for (const subjectResult of result.subjectResults) {
+        if (
+          !subjectResult ||
+          typeof subjectResult !== 'object' ||
+          !('subjectId' in subjectResult) ||
+          !('subjectName' in subjectResult) ||
+          !('percentage' in subjectResult) ||
+          typeof subjectResult.subjectId !== 'string' ||
+          typeof subjectResult.subjectName !== 'string' ||
+          typeof subjectResult.percentage !== 'number' ||
+          !Number.isFinite(subjectResult.percentage)
+        ) continue;
+        const average = subjectAverageMap.get(subjectResult.subjectId) ?? {
+          name: subjectResult.subjectName,
+          count: 0,
+          total: 0,
+        };
+        average.count += 1;
+        average.total += subjectResult.percentage;
+        subjectAverageMap.set(subjectResult.subjectId, average);
+      }
+    }
+
+    const markCounts = Object.fromEntries(
+      marksByStatus.map((row) => [row.markStatus, row._count._all]),
+    ) as Record<string, number>;
+    const totalMarks = Object.values(markCounts).reduce((sum, count) => sum + count, 0);
+
+    return {
+      school: context.school,
+      academicYear,
+      semester: reportingSemester,
+      counts: { activeStudents, teachers, classes, subjects, classSubjects },
+      marks: {
+        total: totalMarks,
+        byStatus: markCounts,
+        submitted: (markCounts[MarkStatus.SUBMITTED] ?? 0) +
+          (markCounts[MarkStatus.APPROVED] ?? 0) +
+          (markCounts[MarkStatus.PUBLISHED] ?? 0) +
+          (markCounts[MarkStatus.CORRECTED] ?? 0),
+        pendingReview: markCounts[MarkStatus.SUBMITTED] ?? 0,
+      },
+      results: {
+        finalizedSemesterCount: semesterResults._count._all,
+        averageSemesterScore: semesterResults._avg.overallScore,
+        incompleteSemesterCount: incompleteSemesterResults,
+        incompleteAnnualCount: incompleteAnnualResults,
+        atRiskSemesterCount: atRiskSemesterResults,
+        atRiskAnnualCount: atRiskAnnualResults,
+      },
+      classAverages: classAverages.map((row) => ({
+        classId: row.classId,
+        className: classDetails.find((item) => item.id === row.classId)?.name ?? null,
+        average: row._avg.overallScore,
+        resultCount: row._count._all,
+      })),
+      subjectAverages: [...subjectAverageMap.entries()].map(([subjectId, values]) => ({
+        subjectId,
+        subjectName: values.name,
+        average: Math.round((values.total / values.count) * 100) / 100,
+        resultCount: values.count,
+      })),
+      upcomingExams,
+      promotionReadiness: promotionsByStatus.map((row) => ({
+        status: row.status,
+        count: row._count._all,
+      })),
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
+  async getRegistrarDashboard(userId: string) {
+    const context = await this.getSchoolRoleContext(userId, UserRole.REGISTRAR);
+    const { schoolId, academicYear } = context;
+    const yearScope = academicYear ? { academicYearId: academicYear.id } : {};
+    const admissionWhere: Prisma.AdmissionApplicationWhereInput = {
+      gradeLevel: { schoolId },
+      ...yearScope,
+    };
+    const enrollmentWhere: Prisma.StudentWhereInput = {
+      status: UserStatus.ACTIVE,
+      user: { schoolId, status: UserStatus.ACTIVE },
+      ...(academicYear ? { class: { academicYearId: academicYear.id } } : {}),
+    };
+
+    const [
+      admissionsByStatus,
+      activeEnrollment,
+      enrollmentByGrade,
+      enrollmentByClass,
+      recentAdmissions,
+      recentEnrollments,
+      transferRequests,
+      withdrawalRequests,
+    ] = await Promise.all([
+      this.prisma.admissionApplication.groupBy({
+        by: ['status'],
+        where: admissionWhere,
+        _count: { _all: true },
+      }),
+      this.prisma.student.count({ where: enrollmentWhere }),
+      this.prisma.student.groupBy({
+        by: ['gradeLevelId'],
+        where: { ...enrollmentWhere, gradeLevelId: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.student.groupBy({
+        by: ['classId'],
+        where: { ...enrollmentWhere, classId: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.admissionApplication.findMany({
+        where: admissionWhere,
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        select: {
+          id: true,
+          applicationNo: true,
+          firstName: true,
+          lastName: true,
+          status: true,
+          createdAt: true,
+          gradeLevel: { select: { name: true } },
+        },
+      }),
+      this.prisma.student.findMany({
+        where: enrollmentWhere,
+        orderBy: { enrollmentDate: 'desc' },
+        take: 8,
+        select: {
+          id: true,
+          studentId: true,
+          enrollmentDate: true,
+          user: { select: { firstName: true, lastName: true } },
+          class: { select: { id: true, name: true } },
+          gradeLevel: { select: { id: true, name: true } },
+        },
+      }),
+      this.prisma.transferRequest.findMany({
+        where: {
+          ...yearScope,
+          academicYear: { schoolId },
+          status: { in: [TransferStatus.REQUESTED, TransferStatus.APPROVED] },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          student: { select: { studentId: true, user: { select: { firstName: true, lastName: true } } } },
+          fromClass: { select: { name: true } },
+          toClass: { select: { name: true } },
+        },
+      }),
+      this.prisma.withdrawalRequest.findMany({
+        where: {
+          ...yearScope,
+          academicYear: { schoolId },
+          status: { in: [WithdrawalStatus.REQUESTED, WithdrawalStatus.APPROVED] },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          effectiveDate: true,
+          student: { select: { studentId: true, user: { select: { firstName: true, lastName: true } } } },
+        },
+      }),
+    ]);
+
+    const gradeLevelIds = enrollmentByGrade
+      .map((row) => row.gradeLevelId)
+      .filter((id): id is string => id !== null);
+    const classIds = enrollmentByClass
+      .map((row) => row.classId)
+      .filter((id): id is string => id !== null);
+    const gradeLevelsPromise: Promise<Array<{ id: string; name: string }>> = gradeLevelIds.length
+      ? this.prisma.gradeLevel.findMany({
+            where: { id: { in: gradeLevelIds }, schoolId },
+            select: { id: true, name: true },
+          })
+      : Promise.resolve([]);
+    const classesPromise: Promise<Array<{
+      id: string;
+      name: string;
+      gradeLevel: { name: string };
+    }>> = classIds.length
+      ? this.prisma.class.findMany({
+            where: { id: { in: classIds }, gradeLevel: { schoolId } },
+            select: { id: true, name: true, gradeLevel: { select: { name: true } } },
+          })
+      : Promise.resolve([]);
+    const [gradeLevels, classes] = await Promise.all([gradeLevelsPromise, classesPromise]);
+    const statusCounts = Object.fromEntries(
+      admissionsByStatus.map((row) => [row.status, row._count._all]),
+    ) as Record<string, number>;
+    const totalAdmissions = Object.values(statusCounts).reduce((sum, count) => sum + count, 0);
+
+    return {
+      school: context.school,
+      academicYear,
+      admissions: {
+        total: totalAdmissions,
+        byStatus: statusCounts,
+        awaitingReview: (statusCounts[AdmissionStatus.SUBMITTED] ?? 0) +
+          (statusCounts[AdmissionStatus.UNDER_REVIEW] ?? 0) +
+          (statusCounts[AdmissionStatus.CORRECTION_REQUESTED] ?? 0),
+        recent: recentAdmissions,
+      },
+      enrollment: {
+        activeStudents: activeEnrollment,
+        byGrade: enrollmentByGrade.map((row) => ({
+          gradeLevelId: row.gradeLevelId,
+          gradeLevelName: gradeLevels.find((grade) => grade.id === row.gradeLevelId)?.name ?? 'Unassigned',
+          count: row._count._all,
+        })),
+        byClass: enrollmentByClass.map((row) => ({
+          classId: row.classId,
+          className: classes.find((item) => item.id === row.classId)?.name ?? 'Unassigned',
+          gradeLevelName: classes.find((item) => item.id === row.classId)?.gradeLevel.name ?? null,
+          count: row._count._all,
+        })),
+        recent: recentEnrollments,
+      },
+      transfers: transferRequests,
+      withdrawals: withdrawalRequests,
+      pendingRequests: transferRequests.filter((request) => request.status === TransferStatus.REQUESTED).length +
+        withdrawalRequests.filter((request) => request.status === WithdrawalStatus.REQUESTED).length,
       checkedAt: new Date().toISOString(),
     };
   }
@@ -2019,9 +2542,12 @@ export class ReportsService {
       counts: { students: studentCount, teachers: teacherCount, classes: classCount, subjects: subjectCount },
       attendance: { rate: attendanceSummary.attendanceRate, records: attendanceSummary.totalRecords },
       finance: {
-        revenue: financeSummary.revenue.collected,
-        pending: financeSummary.revenue.pending,
-        overdue: financeSummary.revenue.overdue,
+        totalRevenue: financeSummary.totalRevenue,
+        collectedAmount: financeSummary.collectedAmount,
+        monthCollectedAmount: financeSummary.monthCollectedAmount,
+        currency: financeSummary.currency,
+        pendingAmount: financeSummary.pendingAmount,
+        overdueAmount: financeSummary.overdueAmount,
         pendingInvoices,
       },
       recentEnrollments,

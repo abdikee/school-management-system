@@ -105,38 +105,17 @@ function renderNavItem(
 
 const navigationConfig: Record<string, NavItem[]> = {
   SUPER_ADMIN: [
-    { label: "Dashboard", href: "/super-admin", icon: <LayoutDashboard className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
-    { label: "User Management", href: "/super-admin/users", icon: <UsersIcon className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
+    { label: "Overview", href: "/super-admin", icon: <LayoutDashboard className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
+    { label: "Users & Accounts", href: "/super-admin/users", icon: <UsersIcon className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
+    { label: "Create Account", href: "/super-admin/users/create", icon: <UserPlus className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
     { label: "Roles & Permissions", href: "/super-admin/roles-permissions", icon: <Shield className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
-    { label: "System Settings", href: "/super-admin/settings", icon: <Settings className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
-    { label: "Backup & Restore", href: "/super-admin/backups", icon: <Archive className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
-    { label: "Audit Logs", href: "/super-admin/audit", icon: <Shield className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
+    { label: "School Profile", href: "/super-admin/settings", icon: <Building2 className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
+    { label: "Audit History", href: "/super-admin/audit", icon: <Shield className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
+    { label: "Service Health", href: "/super-admin/health", icon: <HeartPulse className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
     { label: "Integrations", href: "/super-admin/integrations", icon: <MoreHorizontal className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
-    { label: "System Health", href: "/super-admin/health", icon: <HeartPulse className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
+    { label: "Backup & Restore", href: "/super-admin/backups", icon: <Archive className="h-5 w-5" />, roles: ["SUPER_ADMIN"] },
   ],
-  ADMIN: [
-    { label: "Dashboard", href: "/admin", icon: <LayoutDashboard className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "User Management", href: "/admin/users", icon: <UsersIcon className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Roles & Permissions", href: "/admin/roles-permissions", icon: <Shield className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "School Settings", href: "/admin/school", icon: <Building2 className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Academic Years", href: "/admin/academic-years", icon: <Calendar className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Semesters", href: "/admin/semesters", icon: <Calendar className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Grade Levels", href: "/admin/grade-levels", icon: <Award className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Sections", href: "/admin/sections", icon: <ClipboardList className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Subjects", href: "/admin/subjects", icon: <BookOpen className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Departments", href: "/admin/departments", icon: <Building2 className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Streams", href: "/admin/streams", icon: <UserCheck className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Classes", href: "/admin/classes", icon: <UsersIcon className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Timetable", href: "/admin/timetable", icon: <Calendar className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Teacher Assignments", href: "/admin/teacher-assignments", icon: <UserPlus className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Attendance", href: "/admin/attendance", icon: <ClipboardList className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Grades", href: "/admin/grades", icon: <Award className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Finance", href: "/admin/finance", icon: <DollarSign className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Communication", href: "/admin/communication", icon: <MessageSquare className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Reports", href: "/admin/reports", icon: <BarChart3 className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Principal Oversight", href: "/admin/principal-oversight", icon: <UserCog className="h-5 w-5" />, roles: ["ADMIN"] },
-    { label: "Settings", href: "/admin/settings", icon: <Settings className="h-5 w-5" />, roles: ["ADMIN"] },
-  ],
+  ADMIN: [],
   PRINCIPAL: [
     { label: "Dashboard", href: "/principal", icon: <LayoutDashboard className="h-5 w-5" />, roles: ["PRINCIPAL"] },
     { label: "Approval Queue", href: "/principal/approvals", icon: <ClipboardList className="h-5 w-5" />, roles: ["PRINCIPAL"] },
@@ -280,6 +259,7 @@ export function Sidebar({ isOpen, onClose, role }: SidebarProps) {
 
   const isActive = (href: string) => {
     if (href === "/") return location.pathname === "/";
+    if (href === "/super-admin") return location.pathname === href || location.pathname === "/super-admin/dashboard";
     return location.pathname.startsWith(href);
   };
 
@@ -291,7 +271,7 @@ export function Sidebar({ isOpen, onClose, role }: SidebarProps) {
   return (
     <aside
       className={cn(
-        "fixed lg:static z-50 h-full w-64 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 flex flex-col transition-transform duration-300 ease-in-out",
+        "fixed inset-y-0 left-0 z-50 flex h-dvh w-64 shrink-0 flex-col border-r border-gray-200 bg-white transition-transform duration-300 ease-in-out dark:border-gray-700 dark:bg-gray-900 lg:sticky lg:top-0 lg:h-screen",
         isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
       )}
       aria-label="Main navigation"

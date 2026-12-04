@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/context/AuthContext";
 import { useInitializeAuth } from "@/hooks/useAuth";
 import { LoadingState } from "@/components/feedback/Feedback";
+import { clearStoredAuth, readStoredAuth } from "@/lib/auth-storage";
 
 export function AuthInitializer({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, setAuth, clearAuth } = useAuthStore();
@@ -12,20 +13,12 @@ export function AuthInitializer({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isLoading) return;
 
-    const accessToken = localStorage.getItem("accessToken");
+    const { accessToken, remember } = readStoredAuth();
 
     if (initializedUser && accessToken) {
-      // Valid localStorage session — sync into store
-      setAuth(initializedUser, accessToken, "");
-    } else {
-      // No valid token in localStorage — require login
-      if (isAuthenticated) {
-        clearAuth();
-        queryClient.clear();
-      }
-    }
-
-    if (isError) {
+      setAuth(initializedUser, accessToken, "", remember);
+    } else if (isError || (!accessToken && isAuthenticated)) {
+      clearStoredAuth();
       clearAuth();
       queryClient.clear();
     }

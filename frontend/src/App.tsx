@@ -21,31 +21,6 @@ import { Search } from "@/pages/Search";
 import { Unauthorized } from "@/pages/auth/Unauthorized";
 import { NotFound } from "@/pages/auth/NotFound";
 
-// Admin pages (new modular structure)
-import { AdminDashboard } from "@/pages/admin/Dashboard";
-import { AdminAcademicYearsPage as AdminAcademicYears } from "@/pages/admin/academic-years/AcademicYears";
-import { AdminSemestersPage as AdminSemesters } from "@/pages/admin/semesters/Semesters";
-import { AdminGradeLevelsPage as AdminGradeLevels } from "@/pages/admin/grade-levels/GradeLevels";
-import { AdminSectionsPage as AdminSections } from "@/pages/admin/sections/Sections";
-import { AdminSubjectsPage as AdminSubjects } from "@/pages/admin/subjects/Subjects";
-import { AdminDepartmentsPage as AdminDepartments } from "@/pages/admin/departments/Departments";
-import { AdminStreamsPage as AdminStreams } from "@/pages/admin/streams/Streams";
-import { AdminClassesPage as AdminClasses } from "@/pages/admin/classes/Classes";
-import { AdminTimetablePage as AdminTimetable } from "@/pages/admin/timetable/Timetable";
-import { AdminTeacherAssignmentsPage as AdminTeacherAssignments } from "@/pages/admin/teacher-assignments/TeacherAssignments";
-import { AdminClassSubjectsPage as AdminClassSubjects } from "@/pages/admin/class-subjects/ClassSubjects";
-import { AdminAttendancePage as AdminAttendance } from "@/pages/admin/attendance/Attendance";
-import { AdminGradesPage as AdminGrades } from "@/pages/admin/grades/Grades";
-import { AdminFinancePage as AdminFinance } from "@/pages/admin/finance/Finance";
-import { AdminCommunicationPage as AdminCommunication } from "@/pages/admin/communication/Communication";
-import { AdminReportsPage as AdminReports } from "@/pages/admin/reports/Reports";
-import { AdminPrincipalOversightPage as AdminPrincipalOversight } from "@/pages/admin/principal-oversight/PrincipalOversight";
-import { AdminSettingsPage as AdminSettings } from "@/pages/admin/settings/Settings";
-import { AdminGradingPoliciesPage as AdminGradingPolicies } from "@/pages/admin/grading-policies/GradingPolicies";
-import { AdminPromotionPoliciesPage as AdminPromotionPolicies } from "@/pages/admin/promotion-policies/PromotionPolicies";
-import { AdminLocalizationSettingsPage as AdminLocalizationSettings } from "@/pages/admin/localization/LocalizationSettings";
-import { Examinations } from "@/pages/admin/examinations/Examinations";
-
 // Teacher pages (placeholder - will be created)
 // import { TeacherDashboard } from "@/pages/teacher/Dashboard";
 // import { TeacherClasses } from "@/pages/teacher/Classes";
@@ -225,7 +200,8 @@ import { SuperAdminBackups } from "@/pages/super-admin/Backups";
 import { SuperAdminAuditLog } from "@/pages/super-admin/AuditLog";
 import { SuperAdminIntegrations } from "@/pages/super-admin/Integrations";
 import { SuperAdminHealthCheck } from "@/pages/super-admin/HealthCheck";
-import { AdminUsers } from "@/pages/admin/Users";
+import { SuperAdminUsers } from "@/pages/super-admin/Users";
+import { SuperAdminCreateUser } from "@/pages/super-admin/CreateUser";
 import { AdminPermissions } from "@/pages/admin/Permissions";
 
 import "@/styles/globals.css";
@@ -261,42 +237,14 @@ function AppRoutes() {
           <Route element={<ProtectedRoute allowedRoles={["SUPER_ADMIN"]}><Outlet /></ProtectedRoute>}>
             <Route path="/super-admin" element={<SuperAdminDashboard />} />
             <Route path="/super-admin/dashboard" element={<SuperAdminDashboard />} />
-            <Route path="/super-admin/users" element={<AdminUsers allowDelete={false} canCreateManagedAccounts protectSuperAdmins />} />
+            <Route path="/super-admin/users" element={<SuperAdminUsers />} />
+            <Route path="/super-admin/users/create" element={<SuperAdminCreateUser />} />
             <Route path="/super-admin/roles-permissions" element={<AdminPermissions />} />
             <Route path="/super-admin/settings" element={<SuperAdminSystemSettings />} />
             <Route path="/super-admin/backups" element={<SuperAdminBackups />} />
             <Route path="/super-admin/audit" element={<SuperAdminAuditLog />} />
             <Route path="/super-admin/integrations" element={<SuperAdminIntegrations />} />
             <Route path="/super-admin/health" element={<SuperAdminHealthCheck />} />
-          </Route>
-
-          {/* ========== ADMIN ROUTES ========== */}
-          <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
-            <Route path="/admin" element={<AdminDashboard />} />
-            <Route path="/admin/dashboard" element={<AdminDashboard />} />
-            <Route path="/admin/users" element={<AdminUsers />} />
-            <Route path="/admin/academic-years" element={<AdminAcademicYears />} />
-            <Route path="/admin/semesters" element={<AdminSemesters />} />
-            <Route path="/admin/grade-levels" element={<AdminGradeLevels />} />
-            <Route path="/admin/sections" element={<AdminSections />} />
-            <Route path="/admin/subjects" element={<AdminSubjects />} />
-            <Route path="/admin/departments" element={<AdminDepartments />} />
-            <Route path="/admin/streams" element={<AdminStreams />} />
-            <Route path="/admin/classes" element={<AdminClasses />} />
-            <Route path="/admin/class-subjects" element={<AdminClassSubjects />} />
-            <Route path="/admin/timetable" element={<AdminTimetable />} />
-            <Route path="/admin/teacher-assignments" element={<AdminTeacherAssignments />} />
-            <Route path="/admin/attendance" element={<AdminAttendance />} />
-            <Route path="/admin/grades" element={<AdminGrades />} />
-            <Route path="/admin/finance" element={<AdminFinance />} />
-            <Route path="/admin/communication" element={<AdminCommunication />} />
-            <Route path="/admin/reports" element={<AdminReports />} />
-            <Route path="/admin/principal-oversight" element={<AdminPrincipalOversight />} />
-            <Route path="/admin/settings" element={<AdminSettings />} />
-            <Route path="/admin/grading-policies" element={<AdminGradingPolicies />} />
-            <Route path="/admin/promotion-policies" element={<AdminPromotionPolicies />} />
-            <Route path="/admin/localization" element={<AdminLocalizationSettings />} />
-            <Route path="/admin/examinations" element={<Examinations />} />
           </Route>
 
           {/* ========== PRINCIPAL ROUTES ========== */}

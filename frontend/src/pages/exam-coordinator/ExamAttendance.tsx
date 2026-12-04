@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { examinationApi, academicApi } from '@/services/api';
+import { examinationApi, usersApi } from '@/services/api';
 import { ExamAttendance, ExamAttendanceStatus, Examination, ExamSchedule, ClassSubject, Student, PaginatedResponse } from '@/types/api';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { LoadingState, ErrorState, EmptyState, StatusBadge } from '@/components/feedback/Feedback';
@@ -13,8 +13,9 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { format } from 'date-fns';
-import { Search, Save, ChevronLeft, ChevronRight, UserCheck, UserX, UserMinus, Download, Upload, Clock } from 'lucide-react';
+import { Save, ChevronLeft, ChevronRight, UserCheck, UserX, UserMinus, Download, Upload, Clock, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { useForm } from 'react-hook-form';
 
 interface ExamAttendanceFilters {
   examinationId?: string;
@@ -144,10 +145,6 @@ export function ExamCoordinatorExamAttendance() {
     setFilters(prev => ({ ...prev, page: newPage }));
   };
 
-  const handleStudentSearch = (search: string) => {
-    setFilters(prev => ({ ...prev, search, page: 1 }));
-  };
-
   const handleStatusFilterChange = (status: ExamAttendanceStatus | undefined) => {
     setFilters(prev => ({ ...prev, status, page: 1 }));
   };
@@ -222,7 +219,7 @@ export function ExamCoordinatorExamAttendance() {
     queryKey: ['students-for-attendance', selectedSchedule?.classSubjectId],
     queryFn: async () => {
       if (!selectedSchedule?.classSubjectId) return { data: [] };
-      return academicApi.getUsers({
+      return usersApi.getUsers({
         role: 'STUDENT',
         classId: selectedSchedule.classSubject?.classId,
         take: 200,
@@ -238,7 +235,7 @@ export function ExamCoordinatorExamAttendance() {
   const totalPages = Math.ceil(total / (filters.limit || 50));
 
   // Forms
-  const attendanceForm = React.useForm({
+  const attendanceForm = useForm({
     defaultValues: {
       studentId: '',
       status: 'PRESENT' as ExamAttendanceStatus,
@@ -260,7 +257,7 @@ export function ExamCoordinatorExamAttendance() {
             status={
               value === 'PRESENT' ? 'active' :
               value === 'ABSENT' ? 'error' :
-              value === 'EXEMPT' ? 'warning' : 'default'
+              value === 'EXEMPT' ? 'warning' : 'info'
             }
             label={value}
           />
@@ -570,7 +567,7 @@ export function ExamCoordinatorExamAttendance() {
                           />
                           <StatusBadge
                             status={
-                              existingAttendance ? 'active' : 'default'
+                              existingAttendance ? 'active' : 'info'
                             }
                             label={existingAttendance ? 'Recorded' : 'New'}
                           />
@@ -587,8 +584,7 @@ export function ExamCoordinatorExamAttendance() {
                     keyExtractor={(r) => r.id}
                     searchPlaceholder="Search students..."
                     emptyMessage="No attendance records found"
-                    showSearch={true}
-                    onSearchChange={handleStudentSearch}
+                    searchable
                   />
                 )}
 

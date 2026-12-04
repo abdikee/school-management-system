@@ -5,7 +5,14 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { Prisma, FeeFrequency, InvoiceStatus, PaymentMethod, Term } from '@prisma/client';
+import {
+  Prisma,
+  FeeFrequency,
+  InvoiceStatus,
+  NotificationType,
+  PaymentMethod,
+} from '@prisma/client';
+import { createInAppNotifications } from '../../common/utils/in-app-notifications';
 
 interface CreateFeeStructureInput {
   name: string;
@@ -42,6 +49,7 @@ interface RecordPaymentInput {
   recordedById: string;
   notes?: string;
   receiptUrl?: string;
+  idempotencyKey?: string;
 }
 
 interface BulkGenerateInvoicesInput {
@@ -227,21 +235,29 @@ export class FinanceService {
     }
 
     // Validate parent if provided
-    if (data.parentId) {
-      const parent = await this.prisma.parent.findUnique({ where: { id: data.parentId } });
+    let parentId = data.parentId;
+    if (parentId) {
+      const parent = await this.prisma.parent.findUnique({ where: { id: parentId } });
       if (!parent) {
         throw new NotFoundException('Parent not found');
       }
       // Check if parent is linked to student
       const link = await this.prisma.parentStudent.findUnique({
-        where: { parentId_studentId: { parentId: data.parentId, studentId: data.studentId } },
+        where: { parentId_studentId: { parentId, studentId: data.studentId } },
       });
-      if (!link) {
-        throw new BadRequestException('Parent is not linked to this student');
+      if (!link?.isVerified) {
+        throw new BadRequestException('Parent must have a verified link to this student');
       }
     } else if (student.parentId) {
-      // Use student's primary parent
-      data.parentId = student.parentId;
+      const primaryLink = await this.prisma.parentStudent.findUnique({
+        where: {
+          parentId_studentId: { parentId: student.parentId, studentId: data.studentId },
+        },
+        select: { isVerified: true },
+      });
+      if (primaryLink?.isVerified) {
+        parentId = student.parentId;
+      }
     }
 
     // Calculate total amount
@@ -263,17 +279,35 @@ export class FinanceService {
       throw new ConflictException('Invoice already exists for this student, fee structure, and academic year');
     }
 
-    return this.prisma.invoice.create({
-      data: {
-        ...data,
-        totalAmount,
-        invoiceNumber,
-      },
-      include: {
-        student: { include: { user: true, class: true } },
-        parent: { include: { user: true } },
-        feeStructure: true,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const invoice = await tx.invoice.create({
+        data: {
+          ...data,
+          parentId,
+          totalAmount,
+          invoiceNumber,
+        },
+        include: {
+          student: { include: { user: true, class: true } },
+          parent: { include: { user: true } },
+          feeStructure: true,
+        },
+      });
+      const recipients = [
+        invoice.student.userId,
+        ...(invoice.parent ? [invoice.parent.userId] : []),
+      ];
+      await createInAppNotifications(
+        tx,
+        recipients.map((userId) => ({
+          userId,
+          type: NotificationType.FEE_DUE,
+          title: 'New school fee invoice',
+          body: `Invoice ${invoice.invoiceNumber} is available for payment.`,
+          data: { invoiceId: invoice.id, amount: invoice.totalAmount },
+        })),
+      );
+      return invoice;
     });
   }
 
@@ -329,9 +363,10 @@ export class FinanceService {
         let parentId = student.parentId;
         if (parentId) {
           const link = await this.prisma.parentStudent.findUnique({
-            where: { parentId_studentId: { parentId, studentId: student.id } },
+          where: { parentId_studentId: { parentId, studentId: student.id } },
+          select: { isVerified: true },
           });
-          if (!link) parentId = null;
+          if (!link?.isVerified) parentId = null;
         }
 
         const totalAmount = feeStructure.amount + (feeStructure.isOptional ? 0 : 0); // Add tax if needed
@@ -339,25 +374,42 @@ export class FinanceService {
         const count = await this.prisma.invoice.count();
         const invoiceNumber = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(6, '0')}`;
 
-        const invoice = await this.prisma.invoice.create({
-          data: {
-            invoiceNumber,
-            studentId: student.id,
-            parentId,
-            feeStructureId,
-            academicYearId,
-            amount: feeStructure.amount,
-            discount: 0,
-            tax: 0,
-            totalAmount,
-            dueDate,
-            description: feeStructure.description,
-          },
-          include: {
-            student: { include: { user: true } },
-            parent: { include: { user: true } },
-            feeStructure: true,
-          },
+        const invoice = await this.prisma.$transaction(async (tx) => {
+          const created = await tx.invoice.create({
+            data: {
+              invoiceNumber,
+              studentId: student.id,
+              parentId,
+              feeStructureId,
+              academicYearId,
+              amount: feeStructure.amount,
+              discount: 0,
+              tax: 0,
+              totalAmount,
+              dueDate,
+              description: feeStructure.description,
+            },
+            include: {
+              student: { include: { user: true } },
+              parent: { include: { user: true } },
+              feeStructure: true,
+            },
+          });
+          const recipients = [
+            created.student.userId,
+            ...(created.parent ? [created.parent.userId] : []),
+          ];
+          await createInAppNotifications(
+            tx,
+            recipients.map((userId) => ({
+              userId,
+              type: NotificationType.FEE_DUE,
+              title: 'New school fee invoice',
+              body: `Invoice ${created.invoiceNumber} is available for payment.`,
+              data: { invoiceId: created.id, amount: created.totalAmount },
+            })),
+          );
+          return created;
         });
         results.push(invoice);
       } catch (error) {
@@ -409,6 +461,7 @@ export class FinanceService {
     skip?: number;
     take?: number;
     studentId?: string;
+    studentIds?: string[];
     parentId?: string;
     feeStructureId?: string;
     academicYearId?: string;
@@ -416,10 +469,14 @@ export class FinanceService {
     dueDateFrom?: Date;
     dueDateTo?: Date;
   } = {}) {
-    const { skip, take, studentId, parentId, feeStructureId, academicYearId, status, dueDateFrom, dueDateTo } = params;
+    const { skip, take, studentId, studentIds, parentId, feeStructureId, academicYearId, status, dueDateFrom, dueDateTo } = params;
 
     const where: Prisma.InvoiceWhereInput = {};
-    if (studentId) where.studentId = studentId;
+    if (studentIds) {
+      where.studentId = studentId ? studentId : { in: studentIds };
+    } else if (studentId) {
+      where.studentId = studentId;
+    }
     if (parentId) where.parentId = parentId;
     if (feeStructureId) where.feeStructureId = feeStructureId;
     if (academicYearId) where.academicYearId = academicYearId;
@@ -487,8 +544,13 @@ export class FinanceService {
       throw new NotFoundException('Invoice not found');
     }
 
+    const paymentCount = await this.prisma.payment.count({ where: { invoiceId: id } });
+    if (paymentCount > 0) {
+      throw new ConflictException('Cannot delete an invoice with recorded payments');
+    }
+
     if (invoice.status === InvoiceStatus.PAID || invoice.status === InvoiceStatus.PARTIAL) {
-      throw new BadRequestException('Cannot delete invoice with payments recorded');
+      throw new ConflictException('Cannot delete an invoice with a paid or partially paid status');
     }
 
     return this.prisma.invoice.delete({ where: { id } });
@@ -520,68 +582,224 @@ export class FinanceService {
   // ============================================
 
   async recordPayment(data: RecordPaymentInput) {
-    // Validate invoice
-    const invoice = await this.prisma.invoice.findUnique({
-      where: { id: data.invoiceId },
-    });
-    if (!invoice) {
-      throw new NotFoundException('Invoice not found');
+    if (!Number.isFinite(data.amount) || data.amount <= 0) {
+      throw new BadRequestException('Payment amount must be greater than zero');
     }
 
-    if (invoice.status === InvoiceStatus.CANCELLED) {
-      throw new BadRequestException('Cannot record payment for cancelled invoice');
+    const reference = data.reference?.trim() || undefined;
+    const idempotencyKey = data.idempotencyKey?.trim();
+    if (idempotencyKey && idempotencyKey.length > 200) {
+      throw new BadRequestException('Idempotency key must be 200 characters or fewer');
     }
 
-    // Validate recordedBy user
-    const recordedBy = await this.prisma.user.findUnique({ where: { id: data.recordedById } });
-    if (!recordedBy) {
-      throw new NotFoundException('Recorded by user not found');
-    }
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const invoice = await tx.invoice.findUnique({
+            where: { id: data.invoiceId },
+            include: {
+              student: {
+                select: {
+                  userId: true,
+                  parentRelations: {
+                    where: { isVerified: true },
+                    select: { parent: { select: { userId: true } } },
+                  },
+                },
+              },
+            },
+          });
+          if (!invoice) {
+            throw new NotFoundException('Invoice not found');
+          }
+          if (invoice.status === InvoiceStatus.CANCELLED) {
+            throw new BadRequestException('Cannot record payment for cancelled invoice');
+          }
 
-    // Calculate remaining balance
-    const payments = await this.prisma.payment.findMany({ where: { invoiceId: data.invoiceId } });
-    const paidAmount = payments.reduce((sum, p) => sum + p.amount, 0);
-    const remaining = invoice.totalAmount - paidAmount;
+          const recordedBy = await tx.user.findUnique({
+            where: { id: data.recordedById },
+            select: { id: true },
+          });
+          if (!recordedBy) {
+            throw new NotFoundException('Recorded by user not found');
+          }
 
-    if (data.amount > remaining) {
-      throw new BadRequestException(`Payment amount exceeds remaining balance of ${remaining}`);
-    }
+          let idempotencyRecord = idempotencyKey
+            ? await tx.paymentIdempotencyKey.findUnique({ where: { key: idempotencyKey } })
+            : null;
+          if (idempotencyRecord) {
+            const sameRequest =
+              idempotencyRecord.invoiceId === data.invoiceId &&
+              idempotencyRecord.studentId === invoice.studentId &&
+              idempotencyRecord.amount === data.amount &&
+              idempotencyRecord.method === data.method &&
+              idempotencyRecord.reference === (reference ?? null);
+            if (!sameRequest) {
+              throw new ConflictException('Idempotency key was already used for a different payment');
+            }
+            if (idempotencyRecord.status === 'COMPLETED' && idempotencyRecord.paymentId) {
+              return tx.payment.findUniqueOrThrow({
+                where: { id: idempotencyRecord.paymentId },
+                include: { invoice: true, recordedBy: true, receipt: true },
+              });
+            }
+            if (idempotencyRecord.expiresAt > new Date()) {
+              throw new ConflictException('A payment request with this idempotency key is still processing');
+            }
+            await tx.paymentIdempotencyKey.delete({ where: { id: idempotencyRecord.id } });
+            idempotencyRecord = null;
+          }
 
-    const payment = await this.prisma.payment.create({
-      data: {
-        ...data,
-        paidAt: data.paidAt ?? new Date(),
-      },
-      include: {
-        invoice: {
-          include: {
-            student: { include: { user: true } },
-            parent: { include: { user: true } },
-            feeStructure: true,
-          },
+          if (reference) {
+            const duplicate = await tx.payment.findUnique({
+              where: { reference },
+              select: { id: true },
+            });
+            if (duplicate) {
+              throw new ConflictException('Payment reference has already been recorded');
+            }
+          }
+
+          const idempotency = idempotencyKey
+            ? await tx.paymentIdempotencyKey.create({
+                data: {
+                  key: idempotencyKey,
+                  invoiceId: invoice.id,
+                  studentId: invoice.studentId,
+                  amount: data.amount,
+                  method: data.method,
+                  reference,
+                  status: 'PROCESSING',
+                  expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+                },
+              })
+            : null;
+
+          const payments = await tx.payment.findMany({
+            where: { invoiceId: data.invoiceId },
+            select: { amount: true },
+          });
+          const paidAmount = payments.reduce((sum, payment) => sum + payment.amount, 0);
+          const remaining = invoice.totalAmount - paidAmount;
+          if (data.amount > remaining) {
+            throw new BadRequestException(`Payment amount exceeds remaining balance of ${remaining}`);
+          }
+
+          const payment = await tx.payment.create({
+            data: {
+              invoiceId: data.invoiceId,
+              amount: data.amount,
+              method: data.method,
+              transactionId: data.transactionId,
+              reference,
+              paidAt: data.paidAt ?? new Date(),
+              recordedById: data.recordedById,
+              notes: data.notes,
+              receiptUrl: data.receiptUrl,
+            },
+          });
+
+          const newPaidAmount = paidAmount + data.amount;
+          const newStatus =
+            newPaidAmount >= invoice.totalAmount
+              ? InvoiceStatus.PAID
+              : InvoiceStatus.PARTIAL;
+          await tx.invoice.update({
+            where: { id: data.invoiceId },
+            data: {
+              status: newStatus,
+              paidAt: newStatus === InvoiceStatus.PAID ? new Date() : null,
+            },
+          });
+
+          const receivedAt = new Date();
+          const datePart = [
+            receivedAt.getFullYear(),
+            String(receivedAt.getMonth() + 1).padStart(2, '0'),
+            String(receivedAt.getDate()).padStart(2, '0'),
+          ].join('');
+          await tx.receipt.create({
+            data: {
+              paymentId: payment.id,
+              receiptNumber: `RCT-${datePart}-${payment.id}`,
+              studentId: invoice.studentId,
+              parentId: invoice.parentId,
+              amount: payment.amount,
+              paymentMethod: payment.method,
+              receivedById: data.recordedById,
+              receivedAt,
+            },
+          });
+
+          if (idempotency) {
+            await tx.paymentIdempotencyKey.update({
+              where: { id: idempotency.id },
+              data: { status: 'COMPLETED', paymentId: payment.id },
+            });
+          }
+
+          const recipients = [
+            invoice.student.userId,
+            ...invoice.student.parentRelations.map(({ parent }) => parent.userId),
+          ];
+          await createInAppNotifications(
+            tx,
+            recipients.map((userId) => ({
+              userId,
+              type: NotificationType.PAYMENT_RECEIVED,
+              title: 'Payment received',
+              body: `A payment of ${data.amount.toFixed(2)} has been recorded.`,
+              data: { invoiceId: invoice.id, paymentId: payment.id, amount: data.amount },
+            })),
+          );
+
+          await tx.auditLog.create({
+            data: {
+              userId: data.recordedById,
+              action: 'CREATE',
+              entity: 'Payment',
+              entityId: payment.id,
+              newData: {
+                invoiceId: invoice.id,
+                amount: payment.amount,
+                method: payment.method,
+                reference,
+                receiptNumber: `RCT-${datePart}-${payment.id}`,
+              },
+            },
+          });
+
+          return tx.payment.findUniqueOrThrow({
+            where: { id: payment.id },
+            include: { invoice: true, recordedBy: true, receipt: true },
+          });
         },
-        recordedBy: true,
-      },
-    });
-
-    // Update invoice status
-    const newPaidAmount = paidAmount + data.amount;
-    let newStatus = invoice.status;
-    if (newPaidAmount >= invoice.totalAmount) {
-      newStatus = InvoiceStatus.PAID;
-    } else if (newPaidAmount > 0) {
-      newStatus = InvoiceStatus.PARTIAL;
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        if (idempotencyKey) {
+          const existing = await this.prisma.paymentIdempotencyKey.findUnique({
+            where: { key: idempotencyKey },
+          });
+          if (existing?.status === 'COMPLETED' && existing.paymentId) {
+            const sameRequest =
+              existing.invoiceId === data.invoiceId &&
+              existing.amount === data.amount &&
+              existing.method === data.method &&
+              existing.reference === (reference ?? null);
+            if (!sameRequest) {
+              throw new ConflictException('Idempotency key was already used for a different payment');
+            }
+            return this.getPaymentById(existing.paymentId);
+          }
+        }
+        if (reference) {
+          throw new ConflictException('Payment reference has already been recorded');
+        }
+      }
+      throw error;
     }
-
-    await this.prisma.invoice.update({
-      where: { id: data.invoiceId },
-      data: {
-        status: newStatus,
-        paidAt: newStatus === InvoiceStatus.PAID ? new Date() : null,
-      },
-    });
-
-    return payment;
   }
 
   async getPayments(params: {
@@ -589,12 +807,13 @@ export class FinanceService {
     take?: number;
     invoiceId?: string;
     studentId?: string;
+    studentIds?: string[];
     method?: PaymentMethod;
     paidAtFrom?: Date;
     paidAtTo?: Date;
     recordedById?: string;
   } = {}) {
-    const { skip, take, invoiceId, studentId, method, paidAtFrom, paidAtTo, recordedById } = params;
+    const { skip, take, invoiceId, studentId, studentIds, method, paidAtFrom, paidAtTo, recordedById } = params;
 
     const where: Prisma.PaymentWhereInput = {};
     if (invoiceId) where.invoiceId = invoiceId;
@@ -605,8 +824,10 @@ export class FinanceService {
       if (paidAtFrom) where.paidAt.gte = paidAtFrom;
       if (paidAtTo) where.paidAt.lte = paidAtTo;
     }
-    if (studentId) {
-      where.invoice = { studentId };
+    if (studentId || studentIds) {
+      where.invoice = {
+        studentId: studentId || (studentIds ? { in: studentIds } : undefined),
+      };
     }
 
     const [data, total] = await Promise.all([
@@ -624,6 +845,7 @@ export class FinanceService {
             },
           },
           recordedBy: true,
+          receipt: true,
         },
       }),
       this.prisma.payment.count({ where }),
@@ -644,6 +866,7 @@ export class FinanceService {
           },
         },
         recordedBy: true,
+        receipt: true,
       },
     });
 
@@ -653,36 +876,16 @@ export class FinanceService {
     return payment;
   }
 
-  async deletePayment(id: string) {
+  async rejectPaymentDeletion(id: string): Promise<never> {
     const payment = await this.prisma.payment.findUnique({
       where: { id },
-      include: { invoice: true },
+      select: { id: true },
     });
     if (!payment) {
       throw new NotFoundException('Payment not found');
     }
 
-    // Update invoice status after deleting payment
-    const remainingPayments = await this.prisma.payment.findMany({
-      where: { invoiceId: payment.invoiceId, NOT: { id } },
-    });
-    const newPaidAmount = remainingPayments.reduce((sum, p) => sum + p.amount, 0);
-    let newStatus: InvoiceStatus = InvoiceStatus.PENDING;
-    if (newPaidAmount >= payment.invoice.totalAmount) {
-      newStatus = InvoiceStatus.PAID;
-    } else if (newPaidAmount > 0) {
-      newStatus = InvoiceStatus.PARTIAL;
-    }
-
-    await this.prisma.invoice.update({
-      where: { id: payment.invoiceId },
-      data: {
-        status: newStatus,
-        paidAt: newStatus === InvoiceStatus.PAID ? new Date() : null,
-      },
-    });
-
-    return this.prisma.payment.delete({ where: { id } });
+    throw new ConflictException('Payments cannot be deleted. Use an authorized refund or reversal workflow.');
   }
 
   // ============================================

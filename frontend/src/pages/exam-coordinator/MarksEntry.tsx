@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { examinationApi, academicApi } from '@/services/api';
+import { examinationApi, usersApi } from '@/services/api';
 import { Examination, ExamSchedule, ExamMark, MarkEntryRequest, BulkMarkEntryRequest, ExamAttendanceStatus, MarkStatus, ClassSubject, PaginatedResponse, Student } from '@/types/api';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { LoadingState, ErrorState, EmptyState, StatusBadge } from '@/components/feedback/Feedback';
@@ -102,6 +102,7 @@ export function ExamCoordinatorMarksEntry() {
     queryFn: () => examinationApi.getMarkEntryProgress(selectedExamination!.id),
     enabled: !!selectedExamination,
   });
+  const activeScheduleProgress = progressData?.progress.find((item) => item.schedule.id === selectedSchedule?.id);
 
   const { data: examAttendanceResponse, isLoading: examAttendanceLoading } = useQuery({
     queryKey: ['exam-attendance-for-mark-entry', selectedExamination?.id, selectedSchedule?.id],
@@ -114,7 +115,7 @@ export function ExamCoordinatorMarksEntry() {
     queryKey: ['exam-marks', filters],
     queryFn: async () => {
       if (!selectedSchedule) return { data: [], meta: { total: 0, page: 1, limit: 50, totalPages: 0 } };
-      return examinationApi.getExamMarks(selectedSchedule.id, {
+      return examinationApi.getExamMarks(selectedExamination!.id, selectedSchedule.id, {
         skip: (filters.page - 1) * (filters.limit || 50),
         take: filters.limit || 50,
         studentId: filters.studentId,
@@ -186,10 +187,6 @@ export function ExamCoordinatorMarksEntry() {
 
   const handlePageChange = (newPage: number) => {
     setFilters(prev => ({ ...prev, page: newPage }));
-  };
-
-  const handleStudentSearch = (search: string) => {
-    setFilters(prev => ({ ...prev, search, page: 1 }));
   };
 
   const handleStatusFilterChange = (status: MarkStatus | undefined) => {
@@ -303,7 +300,7 @@ export function ExamCoordinatorMarksEntry() {
       if (!selectedSchedule?.classSubjectId) return { data: [] };
       // We need to get students from the class of the classSubject
       // This is a workaround - ideally there would be a direct API
-      return academicApi.getUsers({
+      return usersApi.getUsers({
         role: 'STUDENT',
         classId: selectedSchedule.classSubject?.classId,
         take: 200,
@@ -345,7 +342,7 @@ export function ExamCoordinatorMarksEntry() {
           status={
             value === 'PRESENT' ? 'active' :
             value === 'ABSENT' ? 'error' :
-            value === 'EXEMPT' ? 'warning' : 'default'
+            value === 'EXEMPT' ? 'warning' : 'info'
           }
           label={value}
         />
@@ -369,7 +366,7 @@ export function ExamCoordinatorMarksEntry() {
             value === 'SUBMITTED' ? 'pending' :
             value === 'RETURNED' ? 'warning' :
             value === 'APPROVED' ? 'approved' :
-            value === 'PUBLISHED' ? 'published' : 'default'
+            value === 'PUBLISHED' ? 'published' : 'info'
           }
           label={value}
         />
@@ -498,12 +495,12 @@ export function ExamCoordinatorMarksEntry() {
             <div className="mt-4 space-y-2">
               <div className="flex items-center justify-between text-sm">
                 <span className="font-medium">Mark Entry Progress</span>
-                <span>{progressData?.progress || 0}%</span>
+                <span>{activeScheduleProgress?.progress ?? 0}%</span>
               </div>
               <div className="h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-primary transition-all duration-300"
-                  style={{ width: `${progressData?.progress || 0}%` }}
+                  style={{ width: `${activeScheduleProgress?.progress ?? 0}%` }}
                 />
               </div>
               <div className="flex flex-wrap gap-4 text-xs text-gray-600 dark:text-gray-400">
@@ -649,7 +646,7 @@ export function ExamCoordinatorMarksEntry() {
                               bulkMark.isDraft ? 'draft' :
                               existingMark?.markStatus === 'SUBMITTED' ? 'pending' :
                               existingMark?.markStatus === 'APPROVED' ? 'approved' :
-                              existingMark?.markStatus === 'PUBLISHED' ? 'published' : 'default'
+                              existingMark?.markStatus === 'PUBLISHED' ? 'published' : 'info'
                             }
                             label={existingMark?.markStatus || 'MISSING'}
                           />
@@ -681,8 +678,7 @@ export function ExamCoordinatorMarksEntry() {
                     keyExtractor={(r) => r.id}
                     searchPlaceholder="Search students..."
                     emptyMessage="No marks found"
-                    showSearch={!showOnlyDrafts}
-                    onSearchChange={handleStudentSearch}
+                    searchable={!showOnlyDrafts}
                   />
                 )}
 

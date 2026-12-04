@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { Outlet } from "react-router-dom";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 interface AuthLayoutProps {
   children?: ReactNode;
@@ -7,17 +8,10 @@ interface AuthLayoutProps {
 
 export function AuthLayout({ children }: AuthLayoutProps) {
   return (
-    <div className="relative isolate flex min-h-screen items-center justify-center overflow-x-hidden bg-[#061d16] px-4 py-6 sm:px-6">
-      <div
-        className="absolute inset-0 -z-10"
-        style={{
-          background:
-            "linear-gradient(135deg, #09251b 0%, #103b2b 52%, #0b2b20 100%)",
-        }}
-      />
-
-      <div className="relative z-10 w-full max-w-6xl">
-        {children || <Outlet />}
+    <div className="min-h-screen w-full bg-background text-foreground">
+      {children || <Outlet />}
+      <div className="fixed right-3 top-3 z-50 sm:right-5 sm:top-5">
+        <ThemeToggle />
       </div>
     </div>
   );

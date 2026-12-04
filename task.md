@@ -347,11 +347,11 @@
 - [ ] `T-0807` Support grade-specific fees.
 - [ ] `T-0808` Support student-specific fees.
 - [ ] `T-0809` Add discount and scholarship approval.
-- [ ] `T-0810` Add unique receipt generation.
-- [ ] `T-0811` Add receipt download/print.
+- [x] `T-0810` Add unique receipt generation.
+- [x] `T-0811` Add receipt download/print.
 - [ ] `T-0812` Add refund workflow.
 - [ ] `T-0813` Add reversal workflow.
-- [ ] `T-0814` Prevent hard deletion of confirmed payments.
+- [x] `T-0814` Prevent hard deletion of confirmed payments.
 - [ ] `T-0815` Add idempotency for payment and bulk invoices.
 - [ ] `T-0816` Add duplicate reference detection.
 - [ ] `T-0817` Add reconciliation status.
@@ -373,11 +373,11 @@
 - [ ] `T-0827` Test invoice amount.
 - [ ] `T-0828` Test partial payment balance.
 - [ ] `T-0829` Test full payment status.
-- [ ] `T-0830` Test duplicate payment reference.
+- [x] `T-0830` Test duplicate payment reference.
 - [ ] `T-0831` Test confirmed-payment correction workflow.
 - [ ] `T-0832` Test unauthorized finance access.
 - [ ] `T-0833` Test reconciliation totals.
-- [ ] `T-0834` Test retry does not duplicate payment.
+- [x] `T-0834` Test retry does not duplicate payment.
 
 **Gate G8:** Financial records reconcile and confirmed transactions are protected.
 
@@ -386,28 +386,29 @@
 ## 9. Portals and communication
 
 - [x] `T-0901` Verify role-specific dashboard routes.
+- User-approved scope adjustment (2026-12-03): remove all frontend `/admin/*` routes and the ADMIN portal; retain the backend ADMIN role and leave all SUPER_ADMIN routes unchanged. This intentionally deviates from the SRS role-specific dashboard requirement and requires product review before release.
 - [x] `T-0902` Verify green responsive layout.
-- [ ] `T-0903` Complete teacher assigned classes and subjects portal. Dashboard and teacher reports now use authenticated teacher assignments; verification remains blocked until Node.js is available.
-- [ ] `T-0904` Complete teacher assignments, attendance and marks portal. Dashboard now includes timetable, attendance sessions, pending marks, assessments, exams, and published-mark coverage; complete portal acceptance and verification remain open.
+- [ ] `T-0903` Complete teacher assigned classes and subjects portal. Dashboard and teacher reports use authenticated teacher assignments; dashboard refreshes scoped data every 15 seconds while open.
+- [ ] `T-0904` Complete teacher assignments, attendance and marks portal. Dashboard includes teacher-created upcoming assignments, timetable, sessions, pending marks, assessments, exams, and published-mark coverage; complete portal acceptance and verification remain open.
 - [ ] `T-0905` Complete student timetable and examination portal.
-- [ ] `T-0906` Complete student assignments and published-results portal. Teacher/student assignment workflow and the dashboard's published-result summary are implemented; migration, complete results-portal acceptance, and focused checks remain pending because Node.js is unavailable in this environment.
+- [ ] `T-0906` Complete student assignments and published-results portal. Teacher/student assignment workflow and the dashboard's published-result summary are implemented; migration and complete results-portal acceptance remain open. Backend tests/build and frontend typecheck/lint pass.
 - [ ] `T-0907` Complete parent child, attendance, results and fees portal.
 - [ ] `T-0908` Add parent report-card and receipt access.
 - [ ] `T-0909` Add parent authorized absence/request workflow.
-- [ ] `T-0910` Add notification preferences.
+- [x] `T-0910` Add notification preferences.
 - [ ] `T-0911` Add notification history and read-state management.
-- [ ] `T-0912` Add assignment notifications.
-- [ ] `T-0913` Add result publication notifications.
-- [ ] `T-0914` Add invoice/payment notifications.
+- [x] `T-0912` Add assignment notifications.
+- [x] `T-0913` Add result publication notifications.
+- [x] `T-0914` Add invoice/payment notifications.
 - [ ] `T-0915` Add email adapter if approved.
 - [ ] `T-0916` Add SMS adapter if approved.
 - [ ] `T-0917` Add retry and provider-failure handling.
 - [ ] `T-0918` Add authorized messaging history.
-- [ ] `T-0919` Test parent unrelated-child denial.
-- [ ] `T-0920` Test student self-scope.
-- [ ] `T-0921` Test teacher assigned-scope. Focused dashboard/profile and assigned-scope tests were added; execution is blocked because Node.js is unavailable.
-- [ ] `T-0922` Test unpublished result isolation.
-- [ ] `T-0923` Test notification creation and delivery failure behavior.
+- [x] `T-0919` Test parent unrelated-child denial.
+- [x] `T-0920` Test student self-scope.
+- [x] `T-0921` Test teacher assigned-scope.
+- [x] `T-0922` Test unpublished result isolation.
+- [x] `T-0923` Test notification creation and delivery failure behavior.
 
 **Gate G9:** All enabled portals work with backend-enforced scope and required notifications.
 
@@ -417,8 +418,8 @@
 
 ### Super Administrator console
 
-- [ ] `T-1051` Verify live Super Admin dashboard metrics, school settings persistence, audit filters, and API/database health states. **Verification blocked:** Node.js is unavailable in the current workspace, so frontend typecheck/build cannot run.
-- [ ] `T-1052` Verify Super Admin user provisioning, account deactivation, and role-permission management without ordinary account deletion. **Verification blocked:** Node.js is unavailable, so backend tests/typecheck and frontend typecheck cannot run.
+- [ ] `T-1051` Verify live Super Admin dashboard metrics, school settings persistence, audit filters, and API/database health states. **Verification remains open:** automated UI checks and live-data acceptance were not run.
+- [ ] `T-1052` Verify Super Admin user provisioning, account deactivation, and role-permission management without ordinary account deletion. **Verification remains open:** feature acceptance was not part of this phase validation.
 - [ ] `T-1053` **BLOCKED:** Configure scheduled encrypted off-host backups, retention, monitoring, and a tested restore workflow; requires the deployment backup provider, secret store, and an assigned operations owner.
 - [ ] `T-1054` **BLOCKED:** Select and configure email, SMS, and payment providers through secured deployment secrets and tested backend adapters; provider decisions and credentials are not available in this repository.
 
@@ -475,10 +476,10 @@
 - [ ] `T-1106` Validate examination and marks-submission reports.
 - [ ] `T-1107` Validate financial reports against transactional fixtures.
 - [x] `T-1108` Complete principal dashboard.
-- [ ] `T-1109` Complete academic director dashboard.
-- [ ] `T-1110` Complete registrar dashboard.
-- [ ] `T-1111` Complete accountant dashboard.
-- [ ] `T-1112` Complete teacher, student and parent dashboards. Student dashboard API/UI is implemented; migration, tests/build, and browser acceptance remain pending, as do teacher/parent dashboard acceptance checks.
+- [ ] `T-1109` Complete academic director dashboard. School/year-scoped metrics now include marks status, finalized and incomplete results, class/subject averages, published exams, and promotion readiness. Individual students below configured thresholds and focused verification remain open.
+- [ ] `T-1110` Complete registrar dashboard. School/year-scoped application statuses, active enrollment by grade/section, recent admissions/enrollments, and pending transfer/withdrawal requests are connected; focused verification remains open.
+- [ ] `T-1111` Complete accountant dashboard. Accountant and cashier screens use school-scoped actual daily, monthly and all-time payment totals, outstanding invoice balances, pending refunds, and recent receipts/payments; focused verification remains open.
+- [ ] `T-1112` Complete teacher, student and parent dashboards. Teacher and student dashboards are backend-backed; parent dashboard now shows verified children, published results, assignments, exams, invoice balances, payment history, and school announcements. Migration, tests/build and browser acceptance remain pending.
 - [ ] `T-1113` Add year, semester, grade, section and subject filters.
 - [ ] `T-1114` Add pagination to large report results.
 - [ ] `T-1115` Add CSV export tests.

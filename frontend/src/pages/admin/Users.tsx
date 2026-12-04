@@ -140,7 +140,7 @@ const createUserSchema = z.object({
   }
 });
 
-type CreateUserFormData = z.infer<typeof createUserSchema>;
+export type CreateUserFormData = z.infer<typeof createUserSchema>;
 
 const updateUserSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
@@ -173,6 +173,73 @@ interface UserRow {
   parent?: {
     occupation?: string;
   };
+}
+
+export async function createUserAccount(data: CreateUserFormData, canCreateManagedAccounts: boolean) {
+  switch (data.role) {
+    case "STUDENT":
+      return usersApi.createStudent({
+        email: data.email,
+        password: data.password,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phone: data.phone,
+        studentId: data.studentId!,
+        dateOfBirth: data.dateOfBirth!,
+        gender: data.gender!,
+        address: data.address,
+        parentId: data.parentId,
+        classId: data.classId,
+        gradeLevelId: data.gradeLevelId,
+        schoolId: data.schoolId,
+      });
+    case "TEACHER":
+      return usersApi.createTeacher({
+        email: data.email,
+        password: data.password,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phone: data.phone,
+        employeeId: data.employeeId!,
+        hireDate: data.hireDate!,
+        qualification: data.qualification,
+        schoolId: data.schoolId,
+      });
+    case "PARENT":
+      return usersApi.createParent({
+        email: data.email,
+        password: data.password,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phone: data.phone,
+        occupation: data.occupation,
+        address: data.address,
+        schoolId: data.schoolId,
+        studentId: data.childStudentId!,
+        relationship: data.relationship!,
+        isPrimary: true,
+      });
+    case "CASHIER":
+      return usersApi.createCashier({
+        email: data.email,
+        password: data.password,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phone: data.phone,
+        schoolId: data.schoolId,
+      });
+    default:
+      if (!canCreateManagedAccounts) throw new Error(`Unsupported role: ${data.role}`);
+      return usersApi.createManagedAccount({
+        email: data.email,
+        password: data.password,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phone: data.phone,
+        schoolId: data.schoolId,
+        role: data.role as Exclude<UserRole, "SUPER_ADMIN" | "TEACHER" | "HOMEROOM_TEACHER" | "STUDENT" | "PARENT" | "CASHIER">,
+      });
+  }
 }
 
 export function AdminUsers({ allowDelete = true, canCreateManagedAccounts = false, protectSuperAdmins = false }: { allowDelete?: boolean; canCreateManagedAccounts?: boolean; protectSuperAdmins?: boolean }) {
@@ -223,72 +290,7 @@ export function AdminUsers({ allowDelete = true, canCreateManagedAccounts = fals
 
   // Create user mutation
   const createUserMutation = useMutation<any, Error, CreateUserFormData>({
-    mutationFn: async (data: CreateUserFormData) => {
-      switch (data.role) {
-        case "STUDENT":
-          return await usersApi.createStudent({
-            email: data.email,
-            password: data.password,
-            firstName: data.firstName,
-            lastName: data.lastName,
-            phone: data.phone,
-            studentId: data.studentId!,
-            dateOfBirth: data.dateOfBirth!,
-            gender: data.gender!,
-            address: data.address,
-            parentId: data.parentId,
-            classId: data.classId,
-            gradeLevelId: data.gradeLevelId,
-            schoolId: data.schoolId,
-          });
-        case "TEACHER":
-          return await usersApi.createTeacher({
-            email: data.email,
-            password: data.password,
-            firstName: data.firstName,
-            lastName: data.lastName,
-            phone: data.phone,
-            employeeId: data.employeeId!,
-            hireDate: data.hireDate!,
-            qualification: data.qualification,
-            schoolId: data.schoolId,
-          });
-        case "PARENT":
-          return await usersApi.createParent({
-            email: data.email,
-            password: data.password,
-            firstName: data.firstName,
-            lastName: data.lastName,
-            phone: data.phone,
-            occupation: data.occupation,
-            address: data.address,
-            schoolId: data.schoolId,
-            studentId: data.childStudentId!,
-            relationship: data.relationship!,
-            isPrimary: true,
-          });
-        case "CASHIER":
-          return await usersApi.createCashier({
-            email: data.email,
-            password: data.password,
-            firstName: data.firstName,
-            lastName: data.lastName,
-            phone: data.phone,
-            schoolId: data.schoolId,
-          });
-        default:
-          if (!canCreateManagedAccounts) throw new Error(`Unsupported role: ${data.role}`);
-          return usersApi.createManagedAccount({
-            email: data.email,
-            password: data.password,
-            firstName: data.firstName,
-            lastName: data.lastName,
-            phone: data.phone,
-            schoolId: data.schoolId,
-            role: data.role as Exclude<UserRole, "SUPER_ADMIN" | "TEACHER" | "HOMEROOM_TEACHER" | "STUDENT" | "PARENT" | "CASHIER">,
-          });
-      }
-    },
+    mutationFn: (data: CreateUserFormData) => createUserAccount(data, canCreateManagedAccounts),
     onSuccess: () => {
       toast.success("User created successfully");
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
@@ -855,7 +857,7 @@ export function AdminUsers({ allowDelete = true, canCreateManagedAccounts = fals
 }
 
 // Create User Form Component
-function CreateUserForm({ onSubmit, isLoading, onClose, canCreateManagedAccounts }: { onSubmit: (data: CreateUserFormData) => void; isLoading: boolean; onClose: () => void; canCreateManagedAccounts: boolean }) {
+export function CreateUserForm({ onSubmit, isLoading, onClose, canCreateManagedAccounts }: { onSubmit: (data: CreateUserFormData) => void; isLoading: boolean; onClose: () => void; canCreateManagedAccounts: boolean }) {
   const [role, setRole] = useState<UserRole>("STUDENT");
   const form = useForm<CreateUserFormData>({
     resolver: zodResolver(createUserSchema),

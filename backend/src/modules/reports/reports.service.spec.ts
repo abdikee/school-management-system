@@ -11,18 +11,26 @@ function createPrismaMock() {
       ...countDelegate(),
       findUnique: jest.fn(),
     },
+    parent: { findUnique: jest.fn() },
+    school: { findUnique: jest.fn() },
     academicYear: { findFirst: jest.fn() },
     semester: { findFirst: jest.fn() },
     student: {
       ...countDelegate(),
       groupBy: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
     },
     teacher: { ...countDelegate(), findUnique: jest.fn() },
     employee: countDelegate(),
     gradeLevel: { findMany: jest.fn().mockResolvedValue([]) },
-    class: countDelegate(),
-    attendance: { groupBy: jest.fn().mockResolvedValue([]) },
+    class: { ...countDelegate(), findMany: jest.fn().mockResolvedValue([]) },
+    subject: countDelegate(),
+    classSubject: countDelegate(),
+    attendance: {
+      count: jest.fn().mockResolvedValue(0),
+      groupBy: jest.fn().mockResolvedValue([]),
+    },
     attendanceSession: {
       ...countDelegate(),
       findMany: jest.fn().mockResolvedValue([]),
@@ -52,10 +60,11 @@ function createPrismaMock() {
     admissionApplication: {
       ...countDelegate(),
       groupBy: jest.fn().mockResolvedValue([]),
+      findMany: jest.fn().mockResolvedValue([]),
     },
-    promotionRecord: countDelegate(),
-    transferRequest: countDelegate(),
-    withdrawalRequest: countDelegate(),
+    promotionRecord: { ...countDelegate(), groupBy: jest.fn().mockResolvedValue([]) },
+    transferRequest: { ...countDelegate(), findMany: jest.fn().mockResolvedValue([]) },
+    withdrawalRequest: { ...countDelegate(), findMany: jest.fn().mockResolvedValue([]) },
     refund: countDelegate(),
     attendanceCorrection: countDelegate(),
     leaveRequest: countDelegate(),
@@ -64,17 +73,23 @@ function createPrismaMock() {
     notification: countDelegate(),
     invoice: {
       count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([]),
+      groupBy: jest.fn().mockResolvedValue([]),
       aggregate: jest.fn()
         .mockResolvedValueOnce({ _sum: { totalAmount: 0 } })
         .mockResolvedValueOnce({ _sum: { totalAmount: 0 } })
         .mockResolvedValueOnce({ _sum: { totalAmount: 0 } }),
     },
     payment: {
+      findMany: jest.fn().mockResolvedValue([]),
+      groupBy: jest.fn().mockResolvedValue([]),
       aggregate: jest.fn()
         .mockResolvedValueOnce({ _sum: { amount: 0 } })
         .mockResolvedValueOnce({ _sum: { amount: 0 } })
         .mockResolvedValueOnce({ _sum: { amount: 0 } }),
     },
+    feeStructure: { findMany: jest.fn().mockResolvedValue([]) },
+    receipt: { findMany: jest.fn().mockResolvedValue([]) },
   };
 }
 
@@ -301,6 +316,7 @@ describe('ReportsService student dashboard', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           targetRoles: { has: 'STUDENT' },
+          author: { schoolId: 'school-1' },
           AND: expect.arrayContaining([
             { OR: [{ targetClassId: null }, { targetClassId: 'class-1' }] },
             { OR: [{ targetGradeLevelId: null }, { targetGradeLevelId: 'grade-9' }] },
@@ -322,7 +338,7 @@ describe('ReportsService student dashboard', () => {
   });
 });
 
-describe('ReportsService teacher dashboard', () => {
+describe('ReportsService role dashboards', () => {
   let prisma: ReturnType<typeof createPrismaMock>;
   let service: ReportsService;
 
@@ -331,6 +347,273 @@ describe('ReportsService teacher dashboard', () => {
     service = new ReportsService(
       prisma as unknown as PrismaService,
       { getDashboardAssignments: jest.fn().mockResolvedValue([]) } as unknown as AssignmentsService,
+    );
+  });
+
+  it('rejects academic dashboard requests for accounts outside the school role', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      role: 'REGISTRAR',
+      schoolId: 'school-1',
+      school: { id: 'school-1', name: 'Example School', currency: 'ETB', timezone: 'Africa/Addis_Ababa' },
+    });
+
+    await expect(service.getAcademicDirectorDashboard('user-1')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.academicYear.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('returns academic metrics scoped to the director school and current year', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      role: 'ACADEMIC_DIRECTOR',
+      schoolId: 'school-1',
+      school: { id: 'school-1', name: 'Example School', currency: 'ETB', timezone: 'Africa/Addis_Ababa' },
+    });
+    prisma.academicYear.findFirst.mockResolvedValue({
+      id: 'year-1',
+      name: '2026-2027',
+      status: 'ACTIVE',
+      startDate: new Date('2026-09-01'),
+      endDate: new Date('2027-07-01'),
+    });
+    prisma.semester.findFirst.mockResolvedValue({
+      id: 'semester-1',
+      name: 'SEMESTER_1',
+      status: 'ACTIVE',
+      startDate: new Date('2026-09-01'),
+      endDate: new Date('2027-01-30'),
+    });
+    prisma.student.count.mockResolvedValue(120);
+    prisma.grade.groupBy.mockResolvedValue([
+      { markStatus: 'SUBMITTED', _count: { _all: 4 } },
+      { markStatus: 'PUBLISHED', _count: { _all: 6 } },
+    ]);
+    prisma.semesterResult.aggregate.mockResolvedValue({
+      _avg: { overallScore: 76.5 },
+      _count: { _all: 9 },
+    });
+    prisma.semesterResult.groupBy.mockResolvedValue([
+      { classId: 'class-1', _avg: { overallScore: 76.5 }, _count: { _all: 9 } },
+    ]);
+    prisma.semesterResult.findMany.mockResolvedValue([
+      { subjectResults: [{ subjectId: 'subject-1', subjectName: 'Mathematics', percentage: 80 }] },
+    ]);
+    prisma.class.findMany.mockResolvedValue([{ id: 'class-1', name: '9A' }]);
+
+    const result = await service.getAcademicDirectorDashboard('user-1');
+
+    expect(result.counts.activeStudents).toBe(120);
+    expect(result.marks).toMatchObject({ total: 10, submitted: 10, pendingReview: 4 });
+    expect(result.results.averageSemesterScore).toBe(76.5);
+    expect(result.subjectAverages).toEqual([
+      { subjectId: 'subject-1', subjectName: 'Mathematics', average: 80, resultCount: 1 },
+    ]);
+    expect(prisma.class.count).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { academicYearId: 'year-1', gradeLevel: { schoolId: 'school-1' } } }),
+    );
+    expect(prisma.semesterResult.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ academicYearId: 'year-1', semesterId: 'semester-1', gradeLevel: { schoolId: 'school-1' } }),
+      }),
+    );
+  });
+
+  it('returns registrar admission and enrollment metrics within the registrar school', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      role: 'REGISTRAR',
+      schoolId: 'school-1',
+      school: { id: 'school-1', name: 'Example School', currency: 'ETB', timezone: 'Africa/Addis_Ababa' },
+    });
+    prisma.academicYear.findFirst.mockResolvedValue({
+      id: 'year-1',
+      name: '2026-2027',
+      status: 'ACTIVE',
+      startDate: new Date('2026-09-01'),
+      endDate: new Date('2027-07-01'),
+    });
+    prisma.semester.findFirst.mockResolvedValue(null);
+    prisma.student.count.mockResolvedValue(34);
+    prisma.admissionApplication.groupBy.mockResolvedValue([
+      { status: 'SUBMITTED', _count: { _all: 3 } },
+      { status: 'APPROVED', _count: { _all: 7 } },
+    ]);
+
+    const result = await service.getRegistrarDashboard('user-1');
+
+    expect(result.admissions).toMatchObject({ total: 10, awaitingReview: 3 });
+    expect(result.enrollment.activeStudents).toBe(34);
+    expect(prisma.admissionApplication.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { gradeLevel: { schoolId: 'school-1' }, academicYearId: 'year-1' } }),
+    );
+    expect(prisma.student.count).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ user: { schoolId: 'school-1', status: 'ACTIVE' } }) }),
+    );
+  });
+});
+
+describe('ReportsService finance dashboard', () => {
+  let prisma: ReturnType<typeof createPrismaMock>;
+  let service: ReportsService;
+
+  beforeEach(() => {
+    prisma = createPrismaMock();
+    service = new ReportsService(
+      prisma as unknown as PrismaService,
+      { getDashboardAssignments: jest.fn().mockResolvedValue([]) } as unknown as AssignmentsService,
+    );
+  });
+
+  it('uses the school currency and calculates outstanding balances after partial payments', async () => {
+    prisma.school.findUnique.mockResolvedValue({
+      currency: 'USD',
+      timezone: 'UTC',
+    });
+    prisma.invoice.findMany.mockResolvedValue([
+      {
+        totalAmount: 100,
+        dueDate: new Date('2020-01-01'),
+        payments: [{ amount: 25 }],
+      },
+      {
+        totalAmount: 200,
+        dueDate: new Date('2999-01-01'),
+        payments: [{ amount: 50 }],
+      },
+    ]);
+
+    const result = await service.getFinanceDashboard({ schoolId: 'school-1' });
+
+    expect(result).toMatchObject({
+      currency: 'USD',
+      pendingAmount: 225,
+      overdueAmount: 75,
+      pendingRefunds: 0,
+      recentReceipts: [],
+    });
+    expect(prisma.invoice.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: { in: ['PENDING', 'PARTIAL', 'OVERDUE'] },
+          student: { OR: [{ user: { schoolId: 'school-1' } }, { class: { gradeLevel: { schoolId: 'school-1' } } }] },
+        }),
+      }),
+    );
+  });
+});
+
+describe('ReportsService parent dashboard', () => {
+  let prisma: ReturnType<typeof createPrismaMock>;
+  let service: ReportsService;
+
+  beforeEach(() => {
+    prisma = createPrismaMock();
+    service = new ReportsService(
+      prisma as unknown as PrismaService,
+      { getDashboardAssignments: jest.fn().mockResolvedValue([]) } as unknown as AssignmentsService,
+    );
+  });
+
+  it('only loads children through verified parent relationships', async () => {
+    prisma.parent.findUnique.mockResolvedValue({
+      id: 'parent-1',
+      parentRelations: [],
+    });
+
+    const result = await service.getParentDashboard('parent-user-1');
+
+    expect(result.children).toEqual([]);
+    expect(prisma.parent.findUnique).toHaveBeenCalledWith({
+      where: { userId: 'parent-user-1' },
+      select: {
+        id: true,
+        parentRelations: {
+          where: { isVerified: true },
+          select: {
+            student: {
+              select: {
+                userId: true,
+                user: { select: { schoolId: true } },
+                class: { select: { gradeLevel: { select: { schoolId: true } } } },
+                gradeLevel: { select: { schoolId: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(prisma.announcement.findMany).not.toHaveBeenCalled();
+  });
+
+  it('limits parent announcements to schools represented by verified children', async () => {
+    prisma.parent.findUnique.mockResolvedValue({
+      id: 'parent-1',
+      parentRelations: [{
+        student: {
+          userId: 'student-user-1',
+          user: { schoolId: 'school-1' },
+          class: null,
+          gradeLevel: null,
+        },
+      }],
+    });
+    jest.spyOn(service, 'getStudentDashboard').mockResolvedValue({
+      student: {
+        id: 'student-1',
+        studentId: 'S-1001',
+        status: 'ACTIVE',
+        firstName: 'Student',
+        lastName: 'Example',
+        email: 'student@example.test',
+      },
+      academicYear: null,
+      gradeLevel: null,
+      class: null,
+      attendance: {
+        total: 0,
+        present: 0,
+        absent: 0,
+        late: 0,
+        excused: 0,
+        attendanceRate: 0,
+        rate: 0,
+        records: 0,
+        studentId: 'student-1',
+      },
+      grades: { overall: 0, subjects: 0, studentId: 'student-1' },
+      fees: { pendingInvoices: 0, outstandingAmount: 0, currency: 'ETB' },
+      recentPayments: [],
+      notifications: 0,
+      results: { semesters: [], annual: null },
+      reportCards: [],
+      assignments: [],
+      examSchedules: [],
+      announcements: [],
+      pendingInvoices: 0,
+      unreadNotifications: 0,
+      checkedAt: new Date().toISOString(),
+    });
+    prisma.announcement.findMany.mockResolvedValue([]);
+
+    await service.getParentDashboard('parent-user-1');
+
+    expect(prisma.announcement.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ author: { schoolId: { in: ['school-1'] } } }),
+      }),
+    );
+  });
+});
+
+describe('ReportsService teacher dashboard', () => {
+  let prisma: ReturnType<typeof createPrismaMock>;
+  let service: ReportsService;
+
+  beforeEach(() => {
+    prisma = createPrismaMock();
+    service = new ReportsService(
+      prisma as unknown as PrismaService,
+      {
+        getDashboardAssignments: jest.fn().mockResolvedValue([]),
+        getUpcomingTeachingAssignments: jest.fn().mockResolvedValue([]),
+      } as unknown as AssignmentsService,
     );
   });
 

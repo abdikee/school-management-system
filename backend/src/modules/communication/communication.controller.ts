@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -21,6 +22,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserRole, NotificationType, NotificationChannel } from '@prisma/client';
 import { Prisma } from '@prisma/client';
+import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto';
 
 @ApiTags('communication')
 @Controller('communication')
@@ -313,6 +315,23 @@ export class CommunicationController {
   @ApiOperation({ summary: 'Get unread notification count' })
   async getUnreadNotificationCount(@CurrentUser('id') userId: string) {
     return this.communicationService.getUnreadNotificationCount(userId);
+  }
+
+  @Get('notifications/preferences')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
+  @ApiOperation({ summary: 'Get notification preferences for the current user' })
+  async getNotificationPreferences(@CurrentUser('id') userId: string) {
+    return this.communicationService.getNotificationPreferences(userId);
+  }
+
+  @Patch('notifications/preferences')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.DEPARTMENT_HEAD, UserRole.TEACHER, UserRole.HOMEROOM_TEACHER, UserRole.STUDENT, UserRole.PARENT, UserRole.REGISTRAR, UserRole.EXAM_COORDINATOR, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.HR_OFFICER, UserRole.LIBRARIAN, UserRole.GUIDANCE_COUNSELOR, UserRole.VICE_PRINCIPAL)
+  @ApiOperation({ summary: 'Update notification preferences for the current user' })
+  async updateNotificationPreferences(
+    @CurrentUser('id') userId: string,
+    @Body() preferences: UpdateNotificationPreferencesDto,
+  ) {
+    return this.communicationService.updateNotificationPreferences(userId, preferences);
   }
 
   @Get('notifications/:id')

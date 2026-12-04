@@ -507,6 +507,7 @@ export interface Payment {
   recordedBy?: User;
   notes?: string;
   receiptUrl?: string;
+  receipt?: { receiptNumber: string; status: string } | null;
   createdAt: string;
   updatedAt: string;
   paymentDate?: string;
@@ -649,6 +650,12 @@ export interface Notification {
   createdAt: string;
 }
 
+export interface NotificationPreferences {
+  inApp: boolean;
+  email: boolean;
+  sms: boolean;
+}
+
 export type SearchResultType = "user" | "class" | "subject" | "message" | "announcement";
 
 export interface SearchResult {
@@ -757,9 +764,111 @@ export interface DashboardOverview {
     pendingAmount?: number;
     overdueAmount?: number;
     collectedAmount?: number;
+    monthCollectedAmount?: number;
+    currency?: string | null;
   };
   recentEnrollments?: any[];
   unreadNotifications?: number;
+}
+
+export interface AcademicDirectorDashboard {
+  school: Pick<School, "id" | "name" | "currency"> & { timezone: string };
+  academicYear: Pick<AcademicYear, "id" | "name" | "status" | "startDate" | "endDate"> | null;
+  semester: Pick<Semester, "id" | "name" | "status" | "startDate" | "endDate"> | null;
+  counts: {
+    activeStudents: number;
+    teachers: number;
+    classes: number;
+    subjects: number;
+    classSubjects: number;
+  };
+  marks: {
+    total: number;
+    byStatus: Record<string, number>;
+    submitted: number;
+    pendingReview: number;
+  };
+  results: {
+    finalizedSemesterCount: number;
+    averageSemesterScore: number | null;
+    incompleteSemesterCount: number;
+    incompleteAnnualCount: number;
+    atRiskSemesterCount: number;
+    atRiskAnnualCount: number;
+  };
+  classAverages: Array<{
+    classId: string | null;
+    className: string | null;
+    average: number | null;
+    resultCount: number;
+  }>;
+  subjectAverages: Array<{
+    subjectId: string;
+    subjectName: string;
+    average: number;
+    resultCount: number;
+  }>;
+  upcomingExams: Array<{
+    id: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    room: string | null;
+    examination: { id: string; name: string; status: string };
+    subject: { id: string; name: string };
+    classSubject: { class: { id: string; name: string } };
+  }>;
+  promotionReadiness: Array<{ status: string; count: number }>;
+  checkedAt: string;
+}
+
+export interface RegistrarDashboard {
+  school: Pick<School, "id" | "name" | "currency"> & { timezone: string };
+  academicYear: Pick<AcademicYear, "id" | "name" | "status" | "startDate" | "endDate"> | null;
+  admissions: {
+    total: number;
+    byStatus: Record<string, number>;
+    awaitingReview: number;
+    recent: Array<{
+      id: string;
+      applicationNo: string;
+      firstName: string;
+      lastName: string;
+      status: string;
+      createdAt: string;
+      gradeLevel: { name: string };
+    }>;
+  };
+  enrollment: {
+    activeStudents: number;
+    byGrade: Array<{ gradeLevelId: string | null; gradeLevelName: string; count: number }>;
+    byClass: Array<{ classId: string | null; className: string; gradeLevelName: string | null; count: number }>;
+    recent: Array<{
+      id: string;
+      studentId: string;
+      enrollmentDate: string;
+      user: { firstName: string; lastName: string };
+      class: { id: string; name: string } | null;
+      gradeLevel: { id: string; name: string } | null;
+    }>;
+  };
+  transfers: Array<{
+    id: string;
+    status: string;
+    createdAt: string;
+    student: { studentId: string; user: { firstName: string; lastName: string } };
+    fromClass: { name: string };
+    toClass: { name: string };
+  }>;
+  withdrawals: Array<{
+    id: string;
+    status: string;
+    createdAt: string;
+    effectiveDate: string;
+    student: { studentId: string; user: { firstName: string; lastName: string } };
+  }>;
+  pendingRequests: number;
+  checkedAt: string;
 }
 
 export interface PrincipalDashboard {
@@ -910,6 +1019,17 @@ export interface TeacherDashboard {
     classSubject: { class: { name: string } };
     subject: { name: string };
   }>;
+  upcomingAssignments?: Array<{
+    id: string;
+    title: string;
+    dueAt: string;
+    status: "DRAFT" | "PUBLISHED";
+    classSubject: {
+      class: { id: string; name: string };
+      subject: { id: string; name: string; code: string };
+    };
+    _count: { submissions: number };
+  }>;
   progress?: {
     studentsWithPublishedMarks: number;
     students: number;
@@ -949,7 +1069,10 @@ export interface StudentDashboard {
   };
   fees?: {
     pendingInvoices?: number;
+    outstandingAmount?: number;
+    currency?: string | null;
   };
+  recentPayments?: Payment[];
   notifications?: number;
   results: {
     semesters: Array<{
@@ -1065,6 +1188,7 @@ export interface ParentDashboard {
     attendance: StudentDashboard["attendance"];
     grades?: StudentDashboard["grades"];
     fees?: StudentDashboard["fees"];
+    recentPayments?: StudentDashboard["recentPayments"];
     results: StudentDashboard["results"];
     reportCards: StudentDashboard["reportCards"];
     assignments: StudentAssignmentRecord[];
@@ -1192,12 +1316,23 @@ export interface ClassGradeReport {
 }
 
 export interface FinanceDashboard {
+  currency: string | null;
   totalRevenue: number;
   pendingAmount: number;
   overdueAmount: number;
   collectedAmount: number;
   todayCollectedAmount: number;
   monthCollectedAmount: number;
+  pendingRefunds: number;
+  recentReceipts: Array<{
+    id: string;
+    receiptNumber: string;
+    amount: number;
+    paymentMethod: PaymentMethod;
+    receivedAt: string;
+    status: string;
+    student: { studentId: string; user: { firstName: string; lastName: string } };
+  }>;
   invoices: { total: number; pending: number; overdue: number; paid: number; partial: number };
   byFeeStructure: Array<{
     feeStructure?: FeeStructure;
@@ -1626,16 +1761,15 @@ export interface MarkCorrectionProcess {
 
 // Progress types
 export interface MarkEntryProgress {
-  schedule: {
-    id: string;
-    subject: string;
-    class: string;
-  };
-  totalStudents: number;
-  marksEntered: number;
-  marksPublished: number;
-  progress: number;
-  publishProgress: number;
+  examination: { id: string; name: string };
+  progress: Array<{
+    schedule: { id: string; subject: string; class: string };
+    totalStudents: number;
+    marksEntered: number;
+    marksPublished: number;
+    progress: number;
+    publishProgress: number;
+  }>;
 }
 
 export interface ExamScheduleStatistics {

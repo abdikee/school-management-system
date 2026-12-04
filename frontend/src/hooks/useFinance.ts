@@ -183,7 +183,7 @@ export const useCreatePayment = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: { invoiceId: string; amount: number; method: string; reference?: string; notes?: string }) =>
+    mutationFn: (data: { invoiceId: string; amount: number; method: string; reference?: string; notes?: string; idempotencyKey?: string }) =>
       financeApi.createPayment(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: financeKeys.payments() });
@@ -201,18 +201,6 @@ export const useUpdatePayment = () => {
     onSuccess: (_, { id }) => {
       queryClient.invalidateQueries({ queryKey: financeKeys.payment(id) });
       queryClient.invalidateQueries({ queryKey: financeKeys.payments() });
-    },
-  });
-};
-
-export const useDeletePayment = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (id: string) => financeApi.deletePayment(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: financeKeys.payments() });
-      queryClient.invalidateQueries({ queryKey: financeKeys.invoices() });
     },
   });
 };

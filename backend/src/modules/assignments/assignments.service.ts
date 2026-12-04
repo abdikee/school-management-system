@@ -10,11 +10,13 @@ import {
   StudentAssignmentStatus,
   StudentAssignmentSubmissionStatus,
   UserRole,
+  NotificationType,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
+import { createInAppNotifications } from '../../common/utils/in-app-notifications';
 import {
   CreateStudentAssignmentDto,
   GradeStudentAssignmentDto,
@@ -94,6 +96,32 @@ export class AssignmentsService {
         _count: { select: { submissions: true } },
       },
       orderBy: [{ dueAt: 'asc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async getUpcomingTeachingAssignments(userId: string, take = 5) {
+    await this.requireTeacher(userId);
+    return this.prisma.studentAssignment.findMany({
+      where: {
+        createdById: userId,
+        dueAt: { gte: new Date() },
+        status: { in: [StudentAssignmentStatus.DRAFT, StudentAssignmentStatus.PUBLISHED] },
+      },
+      select: {
+        id: true,
+        title: true,
+        dueAt: true,
+        status: true,
+        classSubject: {
+          select: {
+            class: { select: { id: true, name: true } },
+            subject: { select: { id: true, name: true, code: true } },
+          },
+        },
+        _count: { select: { submissions: true } },
+      },
+      orderBy: [{ dueAt: 'asc' }, { createdAt: 'desc' }],
+      take: Math.min(Math.max(take, 1), 20),
     });
   }
 
@@ -203,6 +231,23 @@ export class AssignmentsService {
           newData: { status: published.status, publishedAt },
         },
       });
+      const students = await tx.student.findMany({
+        where: {
+          classId: published.classSubject.classId,
+          user: { status: 'ACTIVE' },
+        },
+        select: { userId: true },
+      });
+      await createInAppNotifications(
+        tx,
+        students.map(({ userId }) => ({
+          userId,
+          type: NotificationType.ASSIGNMENT_PUBLISHED,
+          title: 'New assignment available',
+          body: `${published.title} has been published for your class.`,
+          data: { assignmentId: published.id },
+        })),
+      );
       return published;
     });
   }
@@ -590,8 +635,12 @@ export class AssignmentsService {
       throw new BadRequestException('Only valid PDF, PNG and JPEG files are accepted');
     }
 
-    const originalName = basename(file.originalname.replace(/\\/g, '/'))
-      .replace(/[\u0000-\u001f\u007f]/g, '')
+    const originalName = Array.from(basename(file.originalname.replace(/\\/g, '/')))
+      .filter((character) => {
+        const codePoint = character.codePointAt(0) ?? 0;
+        return codePoint > 0x1f && codePoint !== 0x7f;
+      })
+      .join('')
       .slice(0, 255);
     if (!originalName) throw new BadRequestException('File name is required');
     return {

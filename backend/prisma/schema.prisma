@@ -605,6 +605,7 @@ model User {
   sentMessages          Message[]      @relation("SentMessages")
   receivedMessages      Message[]      @relation("ReceivedMessages")
   notifications         Notification[]
+  notificationPreference NotificationPreference?
   auditLogs             AuditLog[]
   recordedAttendances   Attendance[]   @relation("RecordedAttendances")
   createdAssessments    Assessment[]       @relation("CreatedAssessments")
@@ -1860,11 +1861,11 @@ model Invoice {
 model Payment {
   id            String        @id @default(cuid())
   invoiceId     String
-  invoice       Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoice       Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   amount        Float
   method        PaymentMethod
   transactionId String?
-  reference     String?
+  reference     String?       @unique
   paidAt        DateTime      @default(now())
   recordedById  String
   recordedBy    User          @relation("RecordedPayments", fields: [recordedById], references: [id], onDelete: Restrict)
@@ -2282,6 +2283,19 @@ model Notification {
   @@index([type])
   @@index([createdAt])
   @@map("notifications")
+}
+
+model NotificationPreference {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inApp     Boolean  @default(true)
+  email     Boolean  @default(false)
+  sms       Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("notification_preferences")
 }
 
 // ============================================

@@ -6,6 +6,37 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class StudentAccessService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getAccessibleStudentIds(userId: string, role: UserRole): Promise<string[]> {
+    if (role === UserRole.STUDENT) {
+      const student = await this.prisma.student.findUnique({
+        where: { userId },
+        select: { id: true },
+      });
+      if (!student) {
+        throw new ForbiddenException('Student profile not found');
+      }
+      return [student.id];
+    }
+
+    if (role === UserRole.PARENT) {
+      const parent = await this.prisma.parent.findUnique({
+        where: { userId },
+        select: {
+          parentRelations: {
+            where: { isVerified: true },
+            select: { studentId: true },
+          },
+        },
+      });
+      if (!parent) {
+        throw new ForbiddenException('Parent profile not found');
+      }
+      return parent.parentRelations.map((relation) => relation.studentId);
+    }
+
+    throw new ForbiddenException('This account does not have a student data scope');
+  }
+
   async assertCanAccessStudent(
     userId: string,
     role: UserRole,

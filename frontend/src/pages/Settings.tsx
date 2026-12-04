@@ -6,20 +6,17 @@ import { toast } from "sonner";
 import { authApi, usersApi } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
 import { authKeys } from "@/hooks/useAuth";
+import { updateStoredAuthUser } from "@/lib/auth-storage";
+import { useNotificationPreferences, useUpdateNotificationPreferences } from "@/hooks/useNotifications";
+import type { NotificationPreferences } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-type NotificationPreferences = {
-  email: boolean;
-  inApp: boolean;
-  sms: boolean;
-};
-
 const defaultPreferences: NotificationPreferences = {
-  email: true,
   inApp: true,
+  email: false,
   sms: false,
 };
 
@@ -41,7 +38,9 @@ export function Settings() {
     newPassword: "",
     confirmPassword: "",
   });
-  const [preferences, setPreferences] = useState<NotificationPreferences>(defaultPreferences);
+  const preferencesQuery = useNotificationPreferences();
+  const updatePreferences = useUpdateNotificationPreferences();
+  const preferences = preferencesQuery.data ?? defaultPreferences;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -53,21 +52,13 @@ export function Settings() {
       });
     }
 
-    const storedPreferences = localStorage.getItem("notification-preferences");
-    if (storedPreferences) {
-      try {
-        setPreferences({ ...defaultPreferences, ...JSON.parse(storedPreferences) });
-      } catch {
-        localStorage.removeItem("notification-preferences");
-      }
-    }
   }, [user]);
 
   const profileMutation = useMutation({
     mutationFn: () => usersApi.updateProfile(profile),
     onSuccess: (updatedUser) => {
       updateUser(updatedUser);
-      localStorage.setItem("user", JSON.stringify({ ...user, ...updatedUser }));
+      updateStoredAuthUser(updatedUser);
       queryClient.invalidateQueries({ queryKey: authKeys.profile() });
       toast.success("Profile updated");
     },
@@ -88,9 +79,10 @@ export function Settings() {
   });
 
   const savePreferences = (nextPreferences: NotificationPreferences) => {
-    setPreferences(nextPreferences);
-    localStorage.setItem("notification-preferences", JSON.stringify(nextPreferences));
-    toast.success("Notification preferences saved");
+    updatePreferences.mutate(nextPreferences, {
+      onSuccess: () => toast.success("Notification preferences saved"),
+      onError: (error) => toast.error(getErrorMessage(error, "Unable to update notification preferences")),
+    });
   };
 
   const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -114,7 +106,7 @@ export function Settings() {
       }
       usersApi.updateProfile({ avatar }).then((updatedUser) => {
         updateUser(updatedUser);
-        localStorage.setItem("user", JSON.stringify({ ...user, ...updatedUser }));
+        updateStoredAuthUser(updatedUser);
         queryClient.invalidateQueries({ queryKey: authKeys.profile() });
         toast.success("Profile photo updated");
       }).catch((error) => toast.error(getErrorMessage(error, "Unable to update profile photo")));
@@ -243,20 +235,24 @@ export function Settings() {
         <Card className="glass portal-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-xl"><Bell className="h-5 w-5 text-emerald-700" /> Notifications</CardTitle>
-            <CardDescription>Choose how you receive school updates on this device.</CardDescription>
+              <CardDescription>Manage notification preferences for your account.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+              {preferencesQuery.isError && (
+                <p role="alert" className="text-sm text-rose-600">Notification preferences could not be loaded.</p>
+              )}
             {([
-              ["email", "Email notifications", "Receive announcements and account updates by email.", Mail],
-              ["inApp", "In-app notifications", "Show alerts and updates inside the dashboard.", Bell],
-              ["sms", "SMS notifications", "Receive urgent school messages by text.", Bell],
+                ["email", "Email notifications", "Email delivery is unavailable until an approved provider is configured.", Mail],
+                ["inApp", "In-app notifications", "Show alerts and updates inside the dashboard.", Bell],
+                ["sms", "SMS notifications", "SMS delivery is unavailable until an approved provider is configured.", Bell],
             ] as const).map(([key, title, description, Icon]) => (
               <label key={key} className="flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition hover:border-emerald-300">
                 <input
                   type="checkbox"
                   className="mt-1 h-4 w-4 accent-emerald-600"
                   checked={preferences[key]}
-                  onChange={(event) => savePreferences({ ...preferences, [key]: event.target.checked })}
+                    disabled={preferencesQuery.isLoading || updatePreferences.isPending || key !== "inApp"}
+                    onChange={(event) => savePreferences({ ...preferences, [key]: event.target.checked })}
                 />
                 <span>
                   <span className="flex items-center gap-2 text-sm font-semibold text-slate-900"><Icon className="h-4 w-4 text-emerald-700" /> {title}</span>

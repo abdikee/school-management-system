@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { communicationApi } from "@/services/api";
-import type { Notification, NotificationChannel } from "@/types/api";
+import type { Notification, NotificationPreferences } from "@/types/api";
 
 // Query keys
 export const notificationKeys = {
@@ -83,7 +83,7 @@ export const useDeleteNotification = () => {
 export const useNotificationPreferences = () => {
   return useQuery({
     queryKey: notificationKeys.preferences(),
-    queryFn: () => communicationApi.getNotifications({ take: 1 }).then(() => ({})), // Placeholder
+    queryFn: () => communicationApi.getNotificationPreferences(),
     staleTime: 5 * 60 * 1000,
   });
 };
@@ -92,14 +92,8 @@ export const useUpdateNotificationPreferences = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (preferences: Record<string, NotificationChannel[]>) =>
-      communicationApi.sendNotification({
-        userId: "", // Would be current user
-        type: "SYSTEM",
-        title: "Preferences Updated",
-        body: "Notification preferences have been updated",
-        channels: ["IN_APP"],
-      }),
+    mutationFn: (preferences: NotificationPreferences) =>
+      communicationApi.updateNotificationPreferences(preferences),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: notificationKeys.preferences() });
     },

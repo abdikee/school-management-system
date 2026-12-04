@@ -6,6 +6,7 @@ import {
   BookOpen,
   CalendarDays,
   ClipboardCheck,
+  RefreshCw,
   Clock3,
   DollarSign,
   FileText,
@@ -110,6 +111,28 @@ function DashboardSections({ dashboard }: { dashboard: StudentDashboard }) {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
+        <Card>
+          <CardHeader className="flex-row items-center justify-between space-y-0">
+            <CardTitle className="flex items-center gap-2"><ClipboardCheck className="h-5 w-5 text-emerald-700" /> Attendance summary</CardTitle>
+            <Link to="/student/reports" className="text-sm font-medium text-emerald-700 hover:underline">Full report</Link>
+          </CardHeader>
+          <CardContent>
+            {dashboard.attendance.total === 0 ? (
+              <EmptyLine>No attendance has been recorded for this academic year.</EmptyLine>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  { label: "Present", value: dashboard.attendance.present },
+                  { label: "Absent", value: dashboard.attendance.absent },
+                  { label: "Late", value: dashboard.attendance.late },
+                  { label: "Excused", value: dashboard.attendance.excused },
+                ].map((item) => <div key={item.label} className="rounded-xl border border-border/70 p-4 text-center"><p className="text-2xl font-semibold">{item.value}</p><p className="text-xs text-muted-foreground">{item.label}</p></div>)}
+                <p className="col-span-2 text-xs text-muted-foreground sm:col-span-4">Based on {dashboard.attendance.total} recorded attendance entries.</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <CardTitle className="flex items-center gap-2"><BookOpen className="h-5 w-5 text-emerald-700" /> Published subject results</CardTitle>
@@ -248,10 +271,11 @@ function DashboardSections({ dashboard }: { dashboard: StudentDashboard }) {
 }
 
 export function StudentDashboard() {
-  const { data: dashboard, isLoading, isError, refetch } = useQuery({
+  const { data: dashboard, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["student-dashboard"],
     queryFn: () => reportsApi.getStudentDashboard(),
-    staleTime: 2 * 60 * 1000,
+    staleTime: 60 * 1000,
+    refetchInterval: 60 * 1000,
   });
 
   if (isLoading) return <LoadingState message="Loading your dashboard..." />;
@@ -274,6 +298,7 @@ export function StudentDashboard() {
           dashboard.gradeLevel?.name,
           dashboard.class?.name,
         ].filter(Boolean).join(" · ") || "Your student overview"}
+        action={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}><RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />Refresh</Button>}
       />
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-100">
         <span className="font-medium">{dashboard.student.firstName} {dashboard.student.lastName}</span>

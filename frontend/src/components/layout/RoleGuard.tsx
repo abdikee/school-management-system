@@ -92,7 +92,7 @@ export function PublicRoute({ children }: PublicRouteProps) {
 
 const roleDefaultPaths: Record<string, string> = {
   SUPER_ADMIN: "/super-admin",
-  ADMIN: "/admin",
+  ADMIN: "/unauthorized",
   PRINCIPAL: "/principal",
   VICE_PRINCIPAL: "/vice-principal",
   ACADEMIC_DIRECTOR: "/academic-director",

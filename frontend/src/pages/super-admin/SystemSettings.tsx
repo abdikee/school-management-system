@@ -34,6 +34,11 @@ export function SuperAdminSystemSettings() {
   const [schoolId, setSchoolId] = useState("");
   const [form, setForm] = useState<SchoolSettings | null>(null);
   const selectedSchool = schoolsQuery.data?.data.find((school) => school.id === schoolId);
+  const schools = schoolsQuery.data?.data ?? [];
+
+  useEffect(() => {
+    if (!schoolId && schools.length > 0) setSchoolId(schools[0].id);
+  }, [schoolId, schools]);
 
   useEffect(() => {
     if (selectedSchool) setForm(toSettings(selectedSchool));
@@ -69,15 +74,18 @@ export function SuperAdminSystemSettings() {
   if (schoolsQuery.isLoading) return <LoadingState message="Loading school settings..." />;
   if (schoolsQuery.error) return <ErrorState message="Could not load schools" onRetry={() => void schoolsQuery.refetch()} />;
 
-  const schools = schoolsQuery.data?.data ?? [];
   const update = (key: keyof SchoolSettings, value: string | number) => setForm((current) => current ? { ...current, [key]: value } : current);
 
   return (
     <div className="space-y-6">
-      <PageHeader title="System Settings" description="Manage the school profile and system-wide academic defaults" />
+      <PageHeader
+        title="School Profile & Configuration"
+        description="Manage your school identity, contact details and regional preferences."
+        action={<span className="inline-flex w-fit items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">Single school</span>}
+      />
       {schools.length === 0 ? (
-        <div className="max-w-3xl space-y-5 rounded-lg border bg-card p-6">
-          <div><h2 className="font-semibold">Create school profile</h2><p className="mt-1 text-sm text-muted-foreground">Set the school identity and academic defaults to initialize the system.</p></div>
+        <div className="max-w-5xl space-y-5 rounded-xl border border-[#e5ebe6] bg-white p-5 shadow-sm sm:p-6">
+          <div><h2 className="font-semibold text-slate-900">Create school profile</h2><p className="mt-1 text-sm text-muted-foreground">Set the school identity and academic defaults to initialize the system.</p></div>
           <form className="grid gap-5 sm:grid-cols-2" onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
@@ -110,29 +118,67 @@ export function SuperAdminSystemSettings() {
           </form>
         </div>
       ) : (
-        <div className="max-w-3xl space-y-6 rounded-lg border bg-card p-6">
-          <div className="space-y-2">
-            <Label htmlFor="school-select">School</Label>
-            <Select value={schoolId || undefined} onValueChange={setSchoolId}>
-              <SelectTrigger id="school-select"><SelectValue placeholder="Select a school" /></SelectTrigger>
-              <SelectContent>{schools.map((school) => <SelectItem key={school.id} value={school.id}>{school.name}</SelectItem>)}</SelectContent>
-            </Select>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.95fr)]">
+          <section className="rounded-xl border border-[#e5ebe6] bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div><h2 className="font-semibold text-slate-900">School identity</h2><p className="mt-1 text-sm text-slate-500">Official information used across school documents and portals.</p></div>
+              <div className="w-full sm:w-64">
+                <Label htmlFor="school-select">School</Label>
+                <Select value={schoolId || undefined} onValueChange={setSchoolId}>
+                  <SelectTrigger id="school-select" className="mt-2"><SelectValue placeholder="Select a school" /></SelectTrigger>
+                  <SelectContent>{schools.map((school) => <SelectItem key={school.id} value={school.id}>{school.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            </div>
+            {form && (
+              <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); saveMutation.mutate(); }}>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2 sm:col-span-2"><Label htmlFor="school-name">Official school name</Label><Input id="school-name" required maxLength={200} value={form.name} onChange={(event) => update("name", event.target.value)} /></div>
+                  <div className="space-y-2 sm:col-span-2"><Label htmlFor="school-address">School address</Label><Input id="school-address" value={form.address ?? ""} onChange={(event) => update("address", event.target.value)} /></div>
+                  <div className="space-y-2"><Label htmlFor="school-logo">School logo URL</Label><Input id="school-logo" type="url" value={form.logo ?? ""} onChange={(event) => update("logo", event.target.value)} /></div>
+                  <div className="space-y-2"><Label htmlFor="school-website">Website (optional)</Label><Input id="school-website" type="url" value={form.website ?? ""} onChange={(event) => update("website", event.target.value)} /></div>
+                </div>
+                <div className="border-t border-slate-100 pt-5">
+                  <h3 className="font-semibold text-slate-800">Contact information</h3>
+                  <p className="mt-1 text-sm text-slate-500">Official channels for school communication.</p>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2"><Label htmlFor="school-phone">Official phone number</Label><Input id="school-phone" type="tel" value={form.phone ?? ""} onChange={(event) => update("phone", event.target.value)} /></div>
+                    <div className="space-y-2"><Label htmlFor="school-email">Official email</Label><Input id="school-email" type="email" value={form.email ?? ""} onChange={(event) => update("email", event.target.value)} /></div>
+                  </div>
+                </div>
+                <div className="border-t border-slate-100 pt-5">
+                  <h3 className="font-semibold text-slate-800">Regional &amp; academic preferences</h3>
+                  <p className="mt-1 text-sm text-slate-500">Defaults are applied to school-wide dates, amounts and academic year display.</p>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2"><Label htmlFor="school-timezone">Timezone</Label><Input id="school-timezone" required value={form.timezone} onChange={(event) => update("timezone", event.target.value)} placeholder="Africa/Addis_Ababa" /></div>
+                    <div className="space-y-2"><Label htmlFor="school-currency">Default currency</Label><Input id="school-currency" required maxLength={3} value={form.currency} onChange={(event) => update("currency", event.target.value.toUpperCase())} /></div>
+                    <div className="space-y-2"><Label htmlFor="year-start">Academic year start</Label><Input id="year-start" type="number" required value={form.academicYearStart} onChange={(event) => update("academicYearStart", Number(event.target.value))} /></div>
+                    <div className="space-y-2"><Label htmlFor="year-end">Academic year end</Label><Input id="year-end" type="number" required value={form.academicYearEnd} onChange={(event) => update("academicYearEnd", Number(event.target.value))} /></div>
+                  </div>
+                  <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">Academic year dates and currency are persisted school settings. Grading policies and semester calendars are managed separately in academic configuration.</p>
+                </div>
+                <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+                  <Button type="button" variant="outline" onClick={() => setForm(selectedSchool ? toSettings(selectedSchool) : null)}>Discard</Button>
+                  <Button type="submit" disabled={saveMutation.isPending}><Save className="mr-2 h-4 w-4" />{saveMutation.isPending ? "Saving..." : "Save changes"}</Button>
+                </div>
+              </form>
+            )}
+          </section>
+          <div className="space-y-5">
+            <section className="rounded-xl border border-[#e5ebe6] bg-white p-5 shadow-sm">
+              <h2 className="font-semibold text-slate-900">Configuration guidance</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-500">Review school identity and regional defaults before they affect official reports and portals.</p>
+              <p className="mt-4 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-500">This single-school installation stores its official profile and academic year range on the school record.</p>
+            </section>
+            <section className="rounded-xl border border-[#e5ebe6] bg-white p-5 shadow-sm">
+              <h2 className="font-semibold text-slate-900">Profile details</h2>
+              <dl className="mt-4 space-y-3 text-sm">
+                <div className="flex justify-between gap-3"><dt className="text-slate-500">School</dt><dd className="text-right font-medium text-slate-700">{selectedSchool?.name ?? "Not selected"}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-slate-500">Currency</dt><dd className="font-medium text-slate-700">{form?.currency ?? "—"}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-slate-500">Timezone</dt><dd className="font-medium text-slate-700">{form?.timezone ?? "—"}</dd></div>
+              </dl>
+            </section>
           </div>
-          {form && (
-            <form className="grid gap-5 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); saveMutation.mutate(); }}>
-              <div className="space-y-2 sm:col-span-2"><Label htmlFor="school-name">School name</Label><Input id="school-name" required value={form.name} onChange={(event) => update("name", event.target.value)} /></div>
-              <div className="space-y-2 sm:col-span-2"><Label htmlFor="school-address">Address</Label><Input id="school-address" value={form.address ?? ""} onChange={(event) => update("address", event.target.value)} /></div>
-              <div className="space-y-2"><Label htmlFor="school-phone">Phone</Label><Input id="school-phone" value={form.phone ?? ""} onChange={(event) => update("phone", event.target.value)} /></div>
-              <div className="space-y-2"><Label htmlFor="school-email">Email</Label><Input id="school-email" type="email" value={form.email ?? ""} onChange={(event) => update("email", event.target.value)} /></div>
-              <div className="space-y-2"><Label htmlFor="school-website">Website</Label><Input id="school-website" type="url" value={form.website ?? ""} onChange={(event) => update("website", event.target.value)} /></div>
-              <div className="space-y-2"><Label htmlFor="school-logo">Logo URL</Label><Input id="school-logo" type="url" value={form.logo ?? ""} onChange={(event) => update("logo", event.target.value)} /></div>
-              <div className="space-y-2"><Label htmlFor="school-timezone">Timezone</Label><Input id="school-timezone" required value={form.timezone} onChange={(event) => update("timezone", event.target.value)} placeholder="Africa/Addis_Ababa" /></div>
-              <div className="space-y-2"><Label htmlFor="school-currency">Currency</Label><Input id="school-currency" required maxLength={3} value={form.currency} onChange={(event) => update("currency", event.target.value.toUpperCase())} /></div>
-              <div className="space-y-2"><Label htmlFor="year-start">Academic year start</Label><Input id="year-start" type="number" required value={form.academicYearStart} onChange={(event) => update("academicYearStart", Number(event.target.value))} /></div>
-              <div className="space-y-2"><Label htmlFor="year-end">Academic year end</Label><Input id="year-end" type="number" required value={form.academicYearEnd} onChange={(event) => update("academicYearEnd", Number(event.target.value))} /></div>
-              <div className="sm:col-span-2"><Button type="submit" disabled={saveMutation.isPending}><Save className="mr-2 h-4 w-4" />{saveMutation.isPending ? "Saving..." : "Save settings"}</Button></div>
-            </form>
-          )}
         </div>
       )}
     </div>

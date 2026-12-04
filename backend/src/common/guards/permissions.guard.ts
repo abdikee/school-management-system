@@ -27,6 +27,10 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException('Authenticated user context is required');
     }
 
+    if (user.role === UserRole.SUPER_ADMIN) {
+      return true;
+    }
+
     const grantedPermissions = await this.prisma.rolePermission.findMany({
       where: { role: user.role },
       select: { permission: { select: { key: true } } },

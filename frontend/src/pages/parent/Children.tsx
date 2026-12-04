@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { usersApi, academicApi, attendanceApi, gradesApi, financeApi, reportsApi } from "@/services/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,7 +28,8 @@ type ParentChildTab = (typeof parentChildTabs)[number]["id"];
 
 export function ParentChildren() {
   const [activeTab, setActiveTab] = useState<ParentChildTab>("overview");
-  const [selectedChildId, setSelectedChildId] = useState<string>("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedChildId, setSelectedChildId] = useState<string>(() => searchParams.get("studentId") ?? "");
 
   // Get current user profile
   const { data: currentUser } = useQuery({
@@ -50,12 +52,23 @@ export function ParentChildren() {
 
   const children = parentData?.students || [];
 
-  // Auto-select first child if none selected
+  // Select the requested child when opening from the dashboard, otherwise use the first linked child.
   useEffect(() => {
-    if (children.length > 0 && !selectedChildId) {
-      setSelectedChildId(children[0].id);
-    }
-  }, [children, selectedChildId]);
+    if (!children.length) return;
+    const requestedId = searchParams.get("studentId");
+    const nextId = requestedId && children.some((child: Student) => child.id === requestedId)
+      ? requestedId
+      : children.some((child: Student) => child.id === selectedChildId)
+        ? selectedChildId
+        : children[0].id;
+    if (nextId !== selectedChildId) setSelectedChildId(nextId);
+    if (nextId !== requestedId) setSearchParams({ studentId: nextId }, { replace: true });
+  }, [children, searchParams, selectedChildId, setSearchParams]);
+
+  const selectChild = (studentId: string) => {
+    setSelectedChildId(studentId);
+    setSearchParams({ studentId }, { replace: true });
+  };
 
   const selectedChild = children.find((c: Student) => c.id === selectedChildId);
 
@@ -163,7 +176,7 @@ export function ParentChildren() {
                   key={child.id}
                   variant={child.id === selectedChildId ? "default" : "outline"}
                   size="sm"
-                  onClick={() => setSelectedChildId(child.id)}
+                  onClick={() => selectChild(child.id)}
                   className="whitespace-nowrap"
                 >
                   {child.user?.firstName} {child.user?.lastName}
@@ -452,7 +465,7 @@ export function ParentChildren() {
                 <Button
                   key={child.id}
                   variant={child.id === selectedChildId ? "default" : "outline"}
-                  onClick={() => setSelectedChildId(child.id)}
+                  onClick={() => selectChild(child.id)}
                   className="whitespace-nowrap"
                 >
                   {child.user?.firstName} {child.user?.lastName}

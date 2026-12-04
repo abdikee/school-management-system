@@ -7,11 +7,12 @@ import {
   Body,
   Param,
   Query,
+  Headers,
   UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery, ApiResponse, ApiHeader } from '@nestjs/swagger';
 
 import { FinanceService } from './finance.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -20,7 +21,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { StudentAccessService } from '../../common/policies/student-access.service';
-import { UserRole, FeeFrequency, InvoiceStatus, PaymentMethod, Term } from '@prisma/client';
+import { UserRole, FeeFrequency, InvoiceStatus, PaymentMethod } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 
 @ApiTags('finance')
@@ -58,7 +59,7 @@ export class FinanceController {
   }
 
   @Get('fee-structures')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.PARENT, UserRole.STUDENT)
   @ApiOperation({ summary: 'Get all fee structures with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -85,7 +86,7 @@ export class FinanceController {
   }
 
   @Get('fee-structures/:id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.PARENT, UserRole.STUDENT)
   @ApiOperation({ summary: 'Get fee structure by ID' })
   async getFeeStructureById(@Param('id') id: string) {
     return this.financeService.getFeeStructureById(id);
@@ -170,7 +171,7 @@ export class FinanceController {
   }
 
   @Get('invoices')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.PARENT, UserRole.STUDENT)
   @ApiOperation({ summary: 'Get invoices with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -182,6 +183,8 @@ export class FinanceController {
   @ApiQuery({ name: 'dueDateFrom', required: false, type: String })
   @ApiQuery({ name: 'dueDateTo', required: false, type: String })
   async getInvoices(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
     @Query('skip') skip?: number,
     @Query('take') take?: number,
     @Query('studentId') studentId?: string,
@@ -192,11 +195,20 @@ export class FinanceController {
     @Query('dueDateFrom') dueDateFrom?: string,
     @Query('dueDateTo') dueDateTo?: string,
   ) {
+    const hasStudentScope = role === UserRole.PARENT || role === UserRole.STUDENT;
+    const studentIds = hasStudentScope
+      ? await this.studentAccess.getAccessibleStudentIds(userId, role)
+      : undefined;
+    if (studentIds && studentId && !studentIds.includes(studentId)) {
+      await this.studentAccess.assertCanAccessStudent(userId, role, studentId);
+    }
+
     return this.financeService.getInvoices({
       skip: skip ? Number(skip) : 0,
       take: take ? Number(take) : 10,
       studentId,
-      parentId,
+      parentId: studentIds ? undefined : parentId,
+      studentIds,
       feeStructureId,
       academicYearId,
       status,
@@ -214,7 +226,7 @@ export class FinanceController {
   }
 
   @Get('invoices/:id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT, UserRole.STUDENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.PARENT, UserRole.STUDENT)
   @ApiOperation({ summary: 'Get invoice by ID with payments' })
   async getInvoiceById(
     @Param('id') id: string,
@@ -253,6 +265,7 @@ export class FinanceController {
   @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER)
   @Permissions('finance.payment.record')
   @HttpCode(HttpStatus.CREATED)
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @ApiOperation({ summary: 'Record payment' })
   async recordPayment(@Body() data: {
     invoiceId: string;
@@ -264,16 +277,17 @@ export class FinanceController {
     recordedById?: string;
     notes?: string;
     receiptUrl?: string;
-  }, @CurrentUser('id') currentUserId: string) {
+  }, @CurrentUser('id') currentUserId: string, @Headers('idempotency-key') idempotencyKey?: string) {
     return this.financeService.recordPayment({
       ...data,
       recordedById: currentUserId,
       paidAt: data.paidAt ? new Date(data.paidAt) : undefined,
+      idempotencyKey,
     });
   }
 
   @Get('payments')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.PARENT, UserRole.STUDENT)
   @ApiOperation({ summary: 'Get payments with filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
@@ -284,6 +298,8 @@ export class FinanceController {
   @ApiQuery({ name: 'paidAtTo', required: false, type: String })
   @ApiQuery({ name: 'recordedById', required: false, type: String })
   async getPayments(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
     @Query('skip') skip?: number,
     @Query('take') take?: number,
     @Query('invoiceId') invoiceId?: string,
@@ -293,11 +309,23 @@ export class FinanceController {
     @Query('paidAtTo') paidAtTo?: string,
     @Query('recordedById') recordedById?: string,
   ) {
+    const hasStudentScope = role === UserRole.PARENT || role === UserRole.STUDENT;
+    const studentIds = hasStudentScope
+      ? await this.studentAccess.getAccessibleStudentIds(userId, role)
+      : undefined;
+    if (studentIds && studentId && !studentIds.includes(studentId)) {
+      await this.studentAccess.assertCanAccessStudent(userId, role, studentId);
+    }
+    if (studentIds && invoiceId) {
+      await this.studentAccess.assertCanAccessInvoice(userId, role, invoiceId);
+    }
+
     return this.financeService.getPayments({
       skip: skip ? Number(skip) : 0,
       take: take ? Number(take) : 10,
       invoiceId,
       studentId,
+      studentIds,
       method,
       paidAtFrom: paidAtFrom ? new Date(paidAtFrom) : undefined,
       paidAtTo: paidAtTo ? new Date(paidAtTo) : undefined,
@@ -306,7 +334,7 @@ export class FinanceController {
   }
 
   @Get('payments/:id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT, UserRole.STUDENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.PARENT, UserRole.STUDENT)
   @ApiOperation({ summary: 'Get payment by ID' })
   async getPaymentById(
     @Param('id') id: string,
@@ -320,10 +348,13 @@ export class FinanceController {
   @Delete('payments/:id')
   @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT)
   @Permissions('finance.manage')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Delete payment (updates invoice status)' })
+  @ApiOperation({ summary: 'Reject payment deletion; use a refund or reversal workflow' })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'Payments cannot be deleted; use an authorized refund or reversal workflow.',
+  })
   async deletePayment(@Param('id') id: string) {
-    return this.financeService.deletePayment(id);
+    return this.financeService.rejectPaymentDeletion(id);
   }
 
   // ============================================
@@ -344,7 +375,7 @@ export class FinanceController {
   }
 
   @Get('students/:studentId/summary')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.TEACHER, UserRole.PARENT, UserRole.STUDENT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACCOUNTANT, UserRole.CASHIER, UserRole.PARENT, UserRole.STUDENT)
   @ApiOperation({ summary: 'Get student fee summary' })
   @ApiQuery({ name: 'academicYearId', required: false, type: String })
   async getStudentFeeSummary(

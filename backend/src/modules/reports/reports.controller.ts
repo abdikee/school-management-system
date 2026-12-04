@@ -87,6 +87,20 @@ export class ReportsController {
     return this.reportsService.getParentDashboard(userId);
   }
 
+  @Get('dashboard/academic-director')
+  @Roles(UserRole.ACADEMIC_DIRECTOR)
+  @ApiOperation({ summary: 'Get school-scoped academic director dashboard metrics' })
+  async getAcademicDirectorDashboard(@CurrentUser('id') userId: string) {
+    return this.reportsService.getAcademicDirectorDashboard(userId);
+  }
+
+  @Get('dashboard/registrar')
+  @Roles(UserRole.REGISTRAR)
+  @ApiOperation({ summary: 'Get school-scoped registrar dashboard metrics' })
+  async getRegistrarDashboard(@CurrentUser('id') userId: string) {
+    return this.reportsService.getRegistrarDashboard(userId);
+  }
+
   // ============================================
   // ATTENDANCE REPORTS
   // ============================================

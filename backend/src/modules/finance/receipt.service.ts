@@ -204,7 +204,7 @@ export class ReceiptService {
         throw new ForbiddenException('Parent profile not found');
       }
       const isLinked = await this.prisma.parentStudent.findFirst({
-        where: { parentId: parent.id, studentId: receipt.studentId },
+        where: { parentId: parent.id, studentId: receipt.studentId, isVerified: true },
       });
       if (!isLinked) {
         throw new ForbiddenException('You can only view your children\'s receipts');
@@ -251,39 +251,38 @@ export class ReceiptService {
       where.createdAt = createdAtFilter;
     }
 
-    // Handle studentId filter
-    let studentIds: string[] | undefined;
-    if (studentId) {
-      studentIds = [studentId];
-    } else if (userRole === 'STUDENT') {
+    let scopedStudentIds: string[] | undefined;
+    if (userRole === 'STUDENT') {
       const student = await this.prisma.student.findUnique({
         where: { userId },
         select: { id: true },
       });
       if (!student) {
-        return { data: [], total: 0, page, limit };
+        throw new ForbiddenException('Student profile not found');
       }
-      studentIds = [student.id];
+      scopedStudentIds = [student.id];
     } else if (userRole === 'PARENT') {
       const parent = await this.prisma.parent.findUnique({
         where: { userId },
         select: { id: true },
       });
       if (!parent) {
-        return { data: [], total: 0, page, limit };
+        throw new ForbiddenException('Parent profile not found');
       }
       const linkedStudents = await this.prisma.parentStudent.findMany({
-        where: { parentId: parent.id },
+        where: { parentId: parent.id, isVerified: true },
         select: { studentId: true },
       });
-      if (linkedStudents.length === 0) {
-        return { data: [], total: 0, page, limit };
-      }
-      studentIds = linkedStudents.map((ls) => ls.studentId);
+      scopedStudentIds = linkedStudents.map((ls) => ls.studentId);
     }
 
-    if (studentIds) {
-      where.studentId = { in: studentIds };
+    if (scopedStudentIds) {
+      if (studentId && !scopedStudentIds.includes(studentId)) {
+        throw new ForbiddenException('You do not have access to this student record');
+      }
+      where.studentId = studentId || { in: scopedStudentIds };
+    } else if (studentId) {
+      where.studentId = studentId;
     }
 
     const [data, total] = await Promise.all([

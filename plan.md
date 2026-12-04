@@ -118,7 +118,7 @@ At the end of each phase:
 | 6 | Assessment and examination | Implementation complete; G6 blocked | Draft-to-review marks workflow works |
 | 7 | Results, report cards and promotion | Partially complete | Approved results and promotion lifecycle works |
 | 8 | Finance | Partially complete | Reconciled invoice, payment and receipt lifecycle works |
-| 9 | Portals and communication | Partially complete | All portal scope restrictions and notifications pass |
+| 9 | Portals and communication | Partially complete | All portal scope restrictions and notifications pass; role dashboards remain under acceptance |
 | 10 | Administration extensions | Not started | HR, library, discipline, counseling, inventory and calendar work |
 | 11 | Analytics and exports | Partially complete | Reports are accurate, filtered and authorized |
 | 12 | Production readiness | In progress | Security, backup, monitoring, CI/CD and UAT pass |
@@ -493,9 +493,9 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 ### Frontend
 
 - [x] Maintain role-aware green portals.
-- [ ] Complete teacher classes, assignments, attendance and marks portal. Dashboard is backend-backed for assigned classes/subjects, timetable, attendance sessions, pending marks, upcoming assessments/exams, and published-mark coverage. Teacher reports now load assigned classes and backend report queries apply teacher scope. Focused tests were added, but typecheck/build/test verification is blocked because Node.js is unavailable.
+- [ ] Complete teacher classes, assignments, attendance and marks portal. Dashboard is backend-backed for assigned classes/subjects and refreshes every 15 seconds while open; it includes teacher-created upcoming assignments, timetable, attendance sessions, pending marks, upcoming assessments/exams, and published-mark coverage. Teacher reports load assigned classes and backend report queries apply teacher scope. Backend tests/build and frontend typecheck/lint pass; full portal acceptance remains open.
 - [ ] Complete student timetable, assignments, exams and published results portal.
-- [ ] Complete parent children, attendance, results, report cards, fees and requests portal.
+- [ ] Complete parent children, attendance, results, report cards, fees and requests portal. Dashboard now reads verified parent-child links and shows each linked child's published results, assignments, published examinations, outstanding invoice balance, recent payments, and school announcements; full portal acceptance remains open.
 - [ ] Add notification center, read state and preferences.
 - [ ] Add authorized messaging history.
 
@@ -503,7 +503,7 @@ All policy decisions are signed off, unresolved decisions have owners and deadli
 
 - [ ] Parent cannot request unrelated student by ID.
 - [ ] Student cannot view another student.
-- [ ] Teacher cannot view unassigned classes. Report services enforce assignment scope; focused test execution remains blocked because Node.js is unavailable.
+- [ ] Teacher cannot view unassigned classes. Report services enforce assignment scope; the focused scope tests pass in the full backend suite.
 - [ ] Unpublished result remains hidden.
 - [ ] Notifications are created for configured events.
 - [ ] Provider failure does not corrupt the business transaction.

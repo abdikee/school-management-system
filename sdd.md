@@ -565,9 +565,16 @@ Payment
   -> recorded user
   -> amount
   -> method
+  -> unique reference (when supplied)
+
+Receipt
+  -> payment
+  -> unique receipt number
+  -> student and optional linked parent
 ```
 
 Payment records are append-only after confirmation. A refund or reversal creates a new compensating transaction and an audit record.
+Payment recording uses a serializable transaction and an idempotency key when supplied; it updates the invoice, creates its receipt, writes the audit event, and records in-app notifications atomically. Payment references are unique. Notification preferences are persisted per user; only in-app delivery is enabled until email/SMS providers are configured.
 
 ---
 
@@ -918,6 +925,13 @@ Dashboard filters:
 - Section/class.
 - Subject.
 - Date range.
+
+Role-specific dashboard endpoints:
+
+- Academic Director and Registrar dashboards derive school scope from the authenticated user's school assignment; clients cannot choose another school.
+- Finance dashboard projections include actual payment collections, outstanding invoice balances after partial payments, configured school currency, pending refunds, and recent receipts.
+- Parent dashboard child data is resolved only through verified parent-student relationships and includes balances and payment history for those students; parent/student announcements are scoped to linked or assigned schools.
+- Dashboard APIs are read-only and must not expose unpublished student results or mutate workflow records.
 
 ### 13.2 Audit event format
 

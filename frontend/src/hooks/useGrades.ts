@@ -201,8 +201,8 @@ export const useBulkCreateGrades = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (grades: any[] | { assessmentId: string; grades?: any[]; records?: any[] }) =>
-      gradesApi.bulkCreateGrades(grades),
+    mutationFn: (data: { assessmentId: string; classSubjectId: string; grades: Array<{ studentId: string; score: number; feedback?: string }>; submit?: boolean }) =>
+      gradesApi.bulkCreateGrades(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: gradesKeys.grades() });
     },

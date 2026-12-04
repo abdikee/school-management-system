@@ -1,10 +1,9 @@
 import { ReactNode, useState } from "react";
-import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import { useAuthStore } from "@/context/AuthContext";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { Breadcrumb } from "@/components/layout/Breadcrumb";
-import { cn } from "@/lib/utils";
 
 interface MainLayoutProps {
   children?: ReactNode;
@@ -12,15 +11,13 @@ interface MainLayoutProps {
 
 export function MainLayout({ children }: MainLayoutProps) {
   const { user } = useAuthStore();
-  const navigate = useNavigate();
-  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Determine role-based layout
   const role = user?.role || "STUDENT";
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex">
+    <div className="flex min-h-screen min-w-0 bg-background text-foreground">
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div
@@ -38,10 +35,7 @@ export function MainLayout({ children }: MainLayoutProps) {
       />
 
       {/* Main content */}
-      <div className={cn(
-        "flex-1 flex flex-col min-w-0 transition-all duration-300",
-        sidebarOpen ? "lg:pl-64" : "lg:pl-0"
-      )}>
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         {/* Header */}
         <Header
           onMenuClick={() => setSidebarOpen(true)}
@@ -49,8 +43,8 @@ export function MainLayout({ children }: MainLayoutProps) {
         />
 
         {/* Page content */}
-        <main className="flex-1 p-4 lg:p-6 overflow-auto">
-          <div className="max-w-7xl mx-auto">
+        <main className="w-full min-w-0 flex-1 overflow-x-hidden px-3 py-4 sm:px-5 lg:px-7">
+          <div className="mx-auto w-full max-w-7xl">
             {/* Breadcrumb */}
             <Breadcrumb />
 

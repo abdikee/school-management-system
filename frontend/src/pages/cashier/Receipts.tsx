@@ -33,11 +33,19 @@ export function CashierReceipts() {
   });
 
   async function handlePrint(payment: Payment) {
+    const printWindow = window.open("about:blank", "_blank");
+    if (!printWindow) {
+      toast.error("Allow pop-ups to print the receipt.");
+      return;
+    }
+
     try {
       const blob = await financeApi.generateReceipt(payment.id);
       const url = URL.createObjectURL(blob);
-      window.open(url, "_blank");
+      printWindow.location.href = url;
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
+      printWindow.close();
       toast.error("Failed to generate receipt.");
     }
   }
@@ -46,7 +54,7 @@ export function CashierReceipts() {
     {
       key: "id",
       header: "Receipt #",
-      accessor: (row) => row.id.substring(0, 8).toUpperCase(),
+      accessor: (row) => row.receipt?.receiptNumber ?? "Not issued",
     },
     {
       key: "student",
@@ -153,6 +161,7 @@ export function CashierReceipts() {
               variant="ghost"
               size="sm"
               onClick={() => handlePrint(row)}
+              disabled={!row.receipt || row.receipt.status !== "ISSUED"}
               aria-label="Print receipt"
             >
               <Printer className="h-4 w-4" />

@@ -13,7 +13,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { useLogin } from "@/hooks/useAuth";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
-import type { LoginDto } from "@/types/api";
 
 const loginSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -21,7 +20,11 @@ const loginSchema = z.object({
   remember: z.boolean().optional(),
 });
 
-type LoginFormData = z.infer<typeof loginSchema>;
+type LoginFormData = {
+  email: string;
+  password: string;
+  remember?: boolean;
+};
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -36,7 +39,7 @@ export function LoginPage() {
     if (isAuthenticated && user && !isLoading) {
       console.log('LoginPage: Navigating to dashboard for role:', user.role);
       const roleRoutes = {
-        ADMIN: "/admin/dashboard",
+        ADMIN: "/unauthorized",
         TEACHER: "/teacher/dashboard",
         STUDENT: "/student/dashboard",
         PARENT: "/parent/dashboard",
@@ -64,10 +67,8 @@ export function LoginPage() {
   const onSubmit = async (data: LoginFormData) => {
     setIsLoading(true);
     try {
-      // Cast to LoginDto to satisfy TypeScript (defaultValues makes fields optional in inferred type)
-      // Omit remember field which is not in LoginDto
       const { remember, ...loginData } = data;
-      await loginMutation.mutateAsync(loginData as LoginDto);
+      await loginMutation.mutateAsync({ ...loginData, remember });
       toast.success("Welcome back!", {
         description: "You have been successfully logged in.",
       });

@@ -39,7 +39,7 @@ export function RegisterPage() {
   useEffect(() => {
     if (isAuthenticated && user && !isLoading) {
       const roleRoutes = {
-        ADMIN: "/admin/dashboard",
+        ADMIN: "/unauthorized",
         TEACHER: "/teacher/dashboard",
         STUDENT: "/student/dashboard",
         PARENT: "/parent/dashboard",

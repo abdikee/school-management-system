@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,12 +30,20 @@ export function ParentReports() {
   const [activeTab, setActiveTab] = useState<"overview" | "attendance" | "grades" | "fees">("overview");
 
   const { data: parentDashboard } = useParentDashboard();
-  const children = parentDashboard?.children || [];
+  const children = (parentDashboard?.children ?? []).map(({ student, attendance, grades, fees }) => ({
+    id: student.id,
+    studentId: student.studentId,
+    firstName: student.firstName,
+    lastName: student.lastName,
+    class: student.class ? { ...student.class, gradeLevel: student.gradeLevel } : null,
+    attendance: { rate: attendance.rate },
+    grades,
+    fees,
+  }));
 
-  // Auto-select first child if none selected
-  if (!selectedChildId && children.length > 0) {
-    setSelectedChildId(children[0].id);
-  }
+  useEffect(() => {
+    if (!selectedChildId && children.length > 0) setSelectedChildId(children[0].id);
+  }, [children, selectedChildId]);
 
   const selectedChild = children.find(c => c.id === selectedChildId);
 

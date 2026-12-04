@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@/services/api";
 import type { LoginDto, RegisterDto, ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, AcceptInvitationDto, User, AuthTokens } from "@/types/api";
 import { useAuthStore } from "@/context/AuthContext";
+import { clearStoredAuth, readStoredAuth, storeAuthSession } from "@/lib/auth-storage";
 
 // Re-export useAuth so pages can import it from either location
 export { useAuth, useIsAdmin, useIsTeacher, useIsStudent, useIsParent, useIsCashier, useIsStaff } from "@/context/AuthContext";
@@ -9,8 +10,11 @@ export { useAuth, useIsAdmin, useIsTeacher, useIsStudent, useIsParent, useIsCash
 // Query keys
 export const authKeys = {
   all: ["auth"] as const,
+  initialize: () => [...authKeys.all, "initialize"] as const,
   profile: () => [...authKeys.all, "profile"] as const,
 };
+
+type LoginInput = LoginDto & { remember?: boolean };
 
 // Login mutation
 export const useLogin = () => {
@@ -18,17 +22,12 @@ export const useLogin = () => {
   const { setAuth } = useAuthStore();
 
   return useMutation({
-    mutationFn: (data: LoginDto) => authApi.login(data),
-    onSuccess: (data: AuthTokens) => {
-      // Store only the short-lived access token. Refresh tokens are kept in the
-      // backend-set httpOnly cookie and are never persisted in browser storage.
-      localStorage.setItem("accessToken", data.accessToken);
-      localStorage.setItem("user", JSON.stringify(data.user));
-
-      // Set auth in store
-      setAuth(data.user, data.accessToken, "");
-
-      // Invalidate profile query
+    mutationFn: ({ remember: _remember, ...credentials }: LoginInput) => authApi.login(credentials),
+    onSuccess: (data: AuthTokens, variables) => {
+      const remember = variables.remember ?? true;
+      storeAuthSession(data.user, data.accessToken, remember);
+      setAuth(data.user, data.accessToken, "", remember);
+      queryClient.setQueryData(authKeys.initialize(), data.user);
       queryClient.invalidateQueries({ queryKey: authKeys.profile() });
     },
   });
@@ -42,9 +41,9 @@ export const useRegister = () => {
   return useMutation({
     mutationFn: (data: RegisterDto) => authApi.register(data),
     onSuccess: (data: AuthTokens) => {
-      localStorage.setItem("accessToken", data.accessToken);
-      localStorage.setItem("user", JSON.stringify(data.user));
-      setAuth(data.user, data.accessToken, "");
+      storeAuthSession(data.user, data.accessToken, true);
+      setAuth(data.user, data.accessToken, "", true);
+      queryClient.setQueryData(authKeys.initialize(), data.user);
       queryClient.invalidateQueries({ queryKey: authKeys.profile() });
     },
   });
@@ -58,15 +57,13 @@ export const useLogout = () => {
   return useMutation({
     mutationFn: () => authApi.logout(),
     onSuccess: () => {
-      localStorage.removeItem("accessToken");
-      localStorage.removeItem("user");
+      clearStoredAuth();
       clearAuth();
       queryClient.clear();
     },
     onError: () => {
       // Even if logout fails, clear local state
-      localStorage.removeItem("accessToken");
-      localStorage.removeItem("user");
+      clearStoredAuth();
       clearAuth();
       queryClient.clear();
     },
@@ -123,19 +120,20 @@ export const useAcceptInvitation = () => {
 // Initialize auth from localStorage - returns user data without mutating store
 export const useInitializeAuth = () => {
   return useQuery({
-    queryKey: ["auth", "initialize"],
+    queryKey: authKeys.initialize(),
     queryFn: (): User | null => {
-      const userStr = localStorage.getItem("user");
-      const accessToken = localStorage.getItem("accessToken");
+      const { accessToken, user: userStr } = readStoredAuth();
 
       if (userStr && accessToken) {
         try {
           const user = JSON.parse(userStr) as User;
           return user;
         } catch {
+          clearStoredAuth();
           return null;
         }
       }
+      if (userStr || accessToken) clearStoredAuth();
       // No stored auth data
       return null;
     },

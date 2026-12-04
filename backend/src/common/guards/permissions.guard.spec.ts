@@ -21,6 +21,13 @@ describe('PermissionsGuard', () => {
 
   beforeEach(() => jest.clearAllMocks());
 
+  it('allows Super Admin without relying on a seeded permission assignment', async () => {
+    reflector.getAllAndOverride = jest.fn().mockReturnValue(['user.manage']);
+
+    await expect(guard.canActivate(context(UserRole.SUPER_ADMIN))).resolves.toBe(true);
+    expect(prisma.rolePermission.findMany).not.toHaveBeenCalled();
+  });
+
   it('allows a role with every required permission', async () => {
     reflector.getAllAndOverride = jest.fn().mockReturnValue(['user.manage']);
     prisma.rolePermission.findMany.mockResolvedValue([
