@@ -1,19 +1,12 @@
 "use client"
 
 import * as React from "react"
-import type { ControllerProps, FieldPath, FieldValues, UseFormProps, UseFormReturn } from "react-hook-form"
-import { useForm, Controller } from "react-hook-form"
+import type { ControllerProps, FieldError, FieldPath, FieldValues, FormProviderProps, UseFormProps, UseFormReturn } from "react-hook-form"
+import { FormProvider as HookFormProvider, useForm, useFormContext as useHookFormContext, Controller } from "react-hook-form"
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
 
-export interface FormProps extends React.FormHTMLAttributes<HTMLFormElement> {}
-
-export const Form = React.forwardRef<HTMLFormElement, FormProps>(
-  ({ ...props }, ref) => {
-    return <form ref={ref} {...props} />
-  }
-)
-Form.displayName = "Form"
+export const Form = HookFormProvider
 
 interface FormFieldContextValue<
   TFieldValues extends FieldValues = FieldValues,
@@ -48,9 +41,14 @@ FormField.displayName = "FormField"
 interface FormItemProps extends React.HTMLAttributes<HTMLDivElement> {}
 
 const FormItem = React.forwardRef<HTMLDivElement, FormItemProps>(
-  ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn("space-y-2", className)} {...props} />
-  )
+  ({ className, ...props }, ref) => {
+    const id = React.useId()
+    return (
+      <FormItemContext.Provider value={{ id }}>
+        <div ref={ref} className={cn("space-y-2", className)} {...props} />
+      </FormItemContext.Provider>
+    )
+  }
 )
 FormItem.displayName = "FormItem"
 
@@ -92,15 +90,20 @@ FormDescription.displayName = "FormDescription"
 interface FormMessageProps extends React.HTMLAttributes<HTMLParagraphElement> {}
 
 const FormMessage = React.forwardRef<HTMLParagraphElement, FormMessageProps>(
-  ({ className, children, ...props }, ref) => (
-    <p
-      ref={ref}
-      className={cn("text-sm font-medium text-destructive", className)}
-      {...props}
-    >
-      {children}
-    </p>
-  )
+  ({ className, children, ...props }, ref) => {
+    const { error } = useFormField()
+    const message = children ?? error?.message
+    if (!message) return null
+    return (
+      <p
+        ref={ref}
+        className={cn("text-sm font-medium text-destructive", className)}
+        {...props}
+      >
+        {message}
+      </p>
+    )
+  }
 )
 FormMessage.displayName = "FormMessage"
 
@@ -127,7 +130,7 @@ export interface UseFormFieldReturn<
   invalid: boolean
   isDirty: boolean
   isTouched: boolean
-  error: TFieldValues[TName] | null
+  error: FieldError | undefined
 }
 
 interface FormItemContextValue {
@@ -165,7 +168,7 @@ export const useFormField = <
     invalid: fieldState.invalid,
     isDirty: fieldState.isDirty,
     isTouched: fieldState.isTouched,
-    error: fieldState.error as TFieldValues[TName] | null,
+    error: fieldState.error,
   }
 }
 
@@ -175,29 +178,12 @@ interface FormProviderProps
   children: React.ReactNode
 }
 
-const FormProvider = React.forwardRef<HTMLFormElement, FormProviderProps>(
-  ({ children, ...props }, ref) => {
-    const [form] = React.useState(() => useForm(props))
-
-    return (
-      <FormProviderContext.Provider value={form}>
-        <Form ref={ref}>{children}</Form>
-      </FormProviderContext.Provider>
-    )
-  }
-)
-FormProvider.displayName = "FormProvider"
-
-const FormProviderContext = React.createContext<
-  UseFormReturn<FieldValues> | null
->(null)
-
 export const useFormContext = () => {
-  const context = React.useContext(FormProviderContext)
+  const context = useHookFormContext()
   if (!context) {
     throw new Error("useFormContext should be used within <FormProvider>")
   }
   return context
 }
 
-export { FormProvider, type FormProviderProps, type UseFormProps, type UseFormReturn, useForm, Controller }
+export { HookFormProvider as FormProvider, type FormProviderProps, type UseFormProps, type UseFormReturn, useForm, Controller }

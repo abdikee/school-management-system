@@ -1,9 +1,19 @@
+import axios from "axios";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, CircleCheck, Info, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CreateUserForm, createUserAccount, type CreateUserFormData } from "@/pages/admin/Users";
+
+function getCreateErrorMessage(error: unknown) {
+  if (axios.isAxiosError<{ message?: string | string[] }>(error)) {
+    const message = error.response?.data?.message;
+    if (Array.isArray(message)) return message.join("; ");
+    if (message) return message;
+  }
+  return error instanceof Error ? error.message : "Could not create user account";
+}
 
 export function SuperAdminCreateUser() {
   const navigate = useNavigate();
@@ -18,7 +28,7 @@ export function SuperAdminCreateUser() {
       toast.success("User account created");
       navigate("/super-admin/users");
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not create user account"),
+    onError: (error) => toast.error(getCreateErrorMessage(error)),
   });
 
   return (

@@ -389,9 +389,9 @@
 - User-approved scope adjustment (2026-12-03): remove all frontend `/admin/*` routes and the ADMIN portal; retain the backend ADMIN role and leave all SUPER_ADMIN routes unchanged. This intentionally deviates from the SRS role-specific dashboard requirement and requires product review before release.
 - [x] `T-0902` Verify green responsive layout.
 - [ ] `T-0903` Complete teacher assigned classes and subjects portal. Dashboard and teacher reports use authenticated teacher assignments; dashboard refreshes scoped data every 15 seconds while open.
-- [ ] `T-0904` Complete teacher assignments, attendance and marks portal. Dashboard includes teacher-created upcoming assignments, timetable, sessions, pending marks, assessments, exams, and published-mark coverage; complete portal acceptance and verification remain open.
+- [ ] `T-0904` Complete teacher assignments, attendance and marks portal. Dashboard includes teacher-created upcoming assignments, timetable, sessions, pending marks, assessments with publication state, exams, published-mark coverage, and unread notification access; complete portal acceptance and verification remain open.
 - [ ] `T-0905` Complete student timetable and examination portal.
-- [ ] `T-0906` Complete student assignments and published-results portal. Teacher/student assignment workflow and the dashboard's published-result summary are implemented; migration and complete results-portal acceptance remain open. Backend tests/build and frontend typecheck/lint pass.
+- [ ] `T-0906` Complete student assignments and published-results portal. Teacher/student assignment workflow and the dashboard's published-result summary are implemented; the dashboard now surfaces each assignment's submission state, feedback and deadline. Migration and complete results-portal acceptance remain open.
 - [ ] `T-0907` Complete parent child, attendance, results and fees portal.
 - [ ] `T-0908` Add parent report-card and receipt access.
 - [ ] `T-0909` Add parent authorized absence/request workflow.
@@ -418,7 +418,7 @@
 
 ### Super Administrator console
 
-- [ ] `T-1051` Verify live Super Admin dashboard metrics, school settings persistence, audit filters, and API/database health states. **Verification remains open:** automated UI checks and live-data acceptance were not run.
+- [ ] `T-1051` Verify live Super Admin dashboard metrics, school settings persistence, audit filters, and API/database health states. The dashboard now uses the backend's subject count and configured currency for finance metrics, with audit and health timestamps shown in Addis Ababa time. **Verification remains open:** automated UI checks and live-data acceptance were not run.
 - [ ] `T-1052` Verify Super Admin user provisioning, account deactivation, and role-permission management without ordinary account deletion. **Verification remains open:** feature acceptance was not part of this phase validation.
 - [ ] `T-1053` **BLOCKED:** Configure scheduled encrypted off-host backups, retention, monitoring, and a tested restore workflow; requires the deployment backup provider, secret store, and an assigned operations owner.
 - [ ] `T-1054` **BLOCKED:** Select and configure email, SMS, and payment providers through secured deployment secrets and tested backend adapters; provider decisions and credentials are not available in this repository.
@@ -479,7 +479,7 @@
 - [ ] `T-1109` Complete academic director dashboard. School/year-scoped metrics now include marks status, finalized and incomplete results, class/subject averages, published exams, and promotion readiness. Individual students below configured thresholds and focused verification remain open.
 - [ ] `T-1110` Complete registrar dashboard. School/year-scoped application statuses, active enrollment by grade/section, recent admissions/enrollments, and pending transfer/withdrawal requests are connected; focused verification remains open.
 - [ ] `T-1111` Complete accountant dashboard. Accountant and cashier screens use school-scoped actual daily, monthly and all-time payment totals, outstanding invoice balances, pending refunds, and recent receipts/payments; focused verification remains open.
-- [ ] `T-1112` Complete teacher, student and parent dashboards. Teacher and student dashboards are backend-backed; parent dashboard now shows verified children, published results, assignments, exams, invoice balances, payment history, and school announcements. Migration, tests/build and browser acceptance remain pending.
+- [ ] `T-1112` Complete teacher, student and parent dashboards. Teacher and student dashboards are backend-backed; the teacher dashboard shows unread notifications and assessment publication state, while the student dashboard surfaces assignment submission state, feedback and Addis Ababa-local dates. Parent dashboard shows verified children, published results, assignments, exams, invoice balances, payment history, and school announcements. Migration, tests/build and browser acceptance remain pending.
 - [ ] `T-1113` Add year, semester, grade, section and subject filters.
 - [ ] `T-1114` Add pagination to large report results.
 - [ ] `T-1115` Add CSV export tests.

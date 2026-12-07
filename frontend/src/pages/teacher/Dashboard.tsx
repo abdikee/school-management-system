@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Award, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileText, RefreshCw, Users } from "lucide-react";
+import { Award, Bell, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileText, RefreshCw, Users } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard, type StatCardProps } from "@/components/charts/Charts";
 import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/feedback/Feedback";
@@ -41,7 +41,14 @@ export function TeacherDashboard() {
       <PageHeader
         title="Teacher Dashboard"
         description="Your assigned classes, timetable, attendance, assessment work, and student progress"
-        action={<Button variant="outline" onClick={() => void dashboard.refetch()} disabled={dashboard.isFetching}><RefreshCw className={`mr-2 h-4 w-4 ${dashboard.isFetching ? "animate-spin" : ""}`} />Refresh</Button>}
+        action={<div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link to="/teacher/communication"><Bell className="mr-2 h-4 w-4" />Inbox{data.unreadNotifications ? ` (${data.unreadNotifications})` : ""}</Link>
+          </Button>
+          <Button variant="outline" onClick={() => void dashboard.refetch()} disabled={dashboard.isFetching}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${dashboard.isFetching ? "animate-spin" : ""}`} />Refresh
+          </Button>
+        </div>}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -56,7 +63,7 @@ export function TeacherDashboard() {
               <ul className="divide-y">
                 {data.todayTimetable.map((entry) => (
                   <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                    <div><p className="font-medium">{entry.startTime}–{entry.endTime} · {entry.subject.name}</p><p className="text-sm text-muted-foreground">{entry.class.name}{entry.room ? ` · Room ${entry.room}` : ""}</p></div>
+                    <div><p className="font-medium"><time dateTime={entry.startTime}>{entry.startTime}</time>–<time dateTime={entry.endTime}>{entry.endTime}</time> · {entry.subject.name}</p><p className="text-sm text-muted-foreground">{entry.class.name}{entry.room ? ` · Room ${entry.room}` : ""}</p></div>
                     <Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/classes">Class details</Link></Button>
                   </li>
                 ))}
@@ -95,9 +102,9 @@ export function TeacherDashboard() {
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Upcoming assessments</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/assignments">Manage assignments</Link></Button></CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Upcoming assessments</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/assessments">View assessments</Link></Button></CardHeader>
           <CardContent>
-            {data.upcomingAssessments?.length ? <ul className="divide-y">{data.upcomingAssessments.map((assessment) => <li key={assessment.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{assessment.name}</p><p className="text-sm text-muted-foreground">{assessment.type.name} · {assessment.classSubject.class.name} · {assessment.classSubject.subject.name}</p></div><time className="text-sm text-muted-foreground" dateTime={assessment.date}>{formatDate(assessment.date)}</time></li>)}</ul> : <EmptyState title="No upcoming assessments" description="Assessments you create for assigned classes will appear here." illustration="document" />}
+            {data.upcomingAssessments?.length ? <ul className="divide-y">{data.upcomingAssessments.map((assessment) => <li key={assessment.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{assessment.name}</p><p className="text-sm text-muted-foreground">{assessment.type.name} · {assessment.classSubject.class.name} · {assessment.classSubject.subject.name} · Max {assessment.maxScore}</p><span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${assessment.isPublished ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200" : "bg-muted text-muted-foreground"}`}>{assessment.isPublished ? "Published" : "Draft"}</span></div><time className="text-sm text-muted-foreground" dateTime={assessment.date}>{formatDate(assessment.date)}</time></li>)}</ul> : <EmptyState title="No upcoming assessments" description="Assessments you create for assigned classes will appear here." illustration="document" />}
           </CardContent>
         </Card>
 
@@ -111,7 +118,7 @@ export function TeacherDashboard() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Upcoming examinations</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/assessments">View assessments</Link></Button></CardHeader>
           <CardContent>
-            {data.upcomingExaminations?.length ? <ul className="divide-y">{data.upcomingExaminations.map((exam) => <li key={exam.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{exam.examination.name} · {exam.subject.name}</p><p className="text-sm text-muted-foreground">{exam.classSubject.class.name}{exam.room ? ` · Room ${exam.room}` : ""} · {exam.startTime}–{exam.endTime}</p></div><time className="text-sm text-muted-foreground" dateTime={exam.date}>{formatDate(exam.date)}</time></li>)}</ul> : <EmptyState title="No upcoming examinations" description="Published examination schedules for your subjects will appear here." illustration="calendar" />}
+            {data.upcomingExaminations?.length ? <ul className="divide-y">{data.upcomingExaminations.map((exam) => <li key={exam.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{exam.examination.name} · {exam.subject.name}</p><p className="text-sm text-muted-foreground">{exam.classSubject.class.name}{exam.room ? ` · Room ${exam.room}` : ""} · <time dateTime={exam.startTime}>{exam.startTime}</time>–<time dateTime={exam.endTime}>{exam.endTime}</time></p></div><time className="text-sm text-muted-foreground" dateTime={exam.date}>{formatDate(exam.date)}</time></li>)}</ul> : <EmptyState title="No upcoming examinations" description="Published examination schedules for your subjects will appear here." illustration="calendar" />}
           </CardContent>
         </Card>
 

@@ -1,0 +1,10 @@
+/home/abdike/Documents/PROJECT/school-management-system/.kiro/specs/login-redirect-fix/bugfix.md
+/home/abdike/Documents/PROJECT/school-management-system/.kiro/specs/login-redirect-fix/design.md
+/home/abdike/Documents/PROJECT/school-management-system/.kiro/specs/login-redirect-fix/tasks.md
+/home/abdike/Documents/PROJECT/school-management-system/AGENTS.md
+/home/abdike/Documents/PROJECT/school-management-system/CLAUDE.md
+/home/abdike/Documents/PROJECT/school-management-system/FRONTEND_REDESIGN_PLAN.md
+/home/abdike/Documents/PROJECT/school-management-system/SYSTEM_IMPLEMENTATION_STATUS.md
+/home/abdike/Documents/PROJECT/school-management-system/backend/cookies.txt
+/home/abdike/Documents/PROJECT/school-management-system/frontend/README.md
+/home/abdike/Documents/PROJECT/school-management-system/plan.md

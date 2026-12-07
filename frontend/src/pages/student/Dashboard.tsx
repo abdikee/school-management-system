@@ -16,7 +16,7 @@ import {
 import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard } from "@/components/charts/Charts";
-import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/Feedback";
+import { ErrorState, LoadingState } from "@/components/feedback/Feedback";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { reportsApi } from "@/services/api";
@@ -52,9 +52,27 @@ function EmptyLine({ children }: { children: string }) {
   return <p className="py-5 text-center text-sm text-muted-foreground">{children}</p>;
 }
 
+function getAssignmentStatus(assignment: StudentDashboard["assignments"][number]) {
+  const submission = assignment.submissions?.[0];
+  if (submission?.status === "GRADED") return "Graded";
+  if (submission?.status === "RETURNED") return "Returned for revision";
+  if (submission?.status === "SUBMITTED") return "Submitted";
+  return new Date(assignment.dueAt).getTime() < Date.now() ? "Overdue" : "Not submitted";
+}
+
+function assignmentStatusClass(status: string) {
+  if (status === "Submitted" || status === "Graded") return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200";
+  if (status === "Returned for revision" || status === "Overdue") return "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200";
+  return "bg-muted text-muted-foreground";
+}
+
 function DashboardSections({ dashboard }: { dashboard: StudentDashboard }) {
   const latestSemester = dashboard.results.semesters[0];
   const subjects = readSubjectResults(latestSemester?.subjectResults ?? dashboard.results.annual?.subjectResults);
+  const openAssignments = dashboard.assignments.filter((assignment) => {
+    const submission = assignment.submissions?.[0];
+    return !submission || submission.status === "RETURNED";
+  }).length;
 
   return (
     <>
@@ -76,8 +94,8 @@ function DashboardSections({ dashboard }: { dashboard: StudentDashboard }) {
           color="blue"
         />
         <StatCard
-          title="Assignments"
-          value={dashboard.assignments.length}
+          title="Assignments to work on"
+          value={openAssignments}
           icon={<FileText className="h-6 w-6" />}
           color="amber"
         />
@@ -179,10 +197,10 @@ function DashboardSections({ dashboard }: { dashboard: StudentDashboard }) {
                         <p className="font-medium">{exam.subject.name}</p>
                         <p className="text-sm text-muted-foreground">{exam.examination.name}</p>
                       </div>
-                      <span className="text-sm font-medium">{formatDate(exam.date)}</span>
+                      <time className="text-sm font-medium" dateTime={exam.date}>{formatDate(exam.date, { timeZone: "Africa/Addis_Ababa" })}</time>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" />{formatDateTime(exam.startTime, { hour: "numeric", minute: "2-digit" })}</span>
+                      <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" /><time dateTime={exam.startTime}>{formatDateTime(exam.startTime, { hour: "numeric", minute: "2-digit", timeZone: "Africa/Addis_Ababa" })}</time></span>
                       {exam.room && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{exam.room}</span>}
                     </div>
                   </div>
@@ -202,17 +220,28 @@ function DashboardSections({ dashboard }: { dashboard: StudentDashboard }) {
               <EmptyLine>No assignments are currently available.</EmptyLine>
             ) : (
               <div className="space-y-3">
-                {dashboard.assignments.map((assignment) => (
-                  <div key={assignment.id} className="flex items-start justify-between gap-4 rounded-xl border border-border/70 p-4">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{assignment.title}</p>
-                      <p className="text-sm text-muted-foreground">{assignment.classSubject.subject.name}</p>
-                    </div>
-                    <span className="shrink-0 text-right text-xs text-muted-foreground">
-                      Due {formatDate(assignment.dueAt)}
-                    </span>
-                  </div>
-                ))}
+                {dashboard.assignments.map((assignment) => {
+                  const status = getAssignmentStatus(assignment);
+                  return (
+                    <Link
+                      key={assignment.id}
+                      to="/student/assignments"
+                      className="flex flex-col gap-3 rounded-xl border border-border/70 p-4 transition hover:border-emerald-300 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:hover:bg-emerald-950/20 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{assignment.title}</span>
+                        <span className="block text-sm text-muted-foreground">{assignment.classSubject.subject.name}</span>
+                        {assignment.submissions?.[0]?.feedback && (
+                          <span className="mt-1 block line-clamp-2 text-xs text-muted-foreground">Feedback: {assignment.submissions[0].feedback}</span>
+                        )}
+                      </span>
+                      <span className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end">
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${assignmentStatusClass(status)}`}>{status}</span>
+                        <time className="text-xs text-muted-foreground" dateTime={assignment.dueAt}>Due {formatDate(assignment.dueAt, { timeZone: "Africa/Addis_Ababa" })}</time>
+                      </span>
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </CardContent>
@@ -233,7 +262,7 @@ function DashboardSections({ dashboard }: { dashboard: StudentDashboard }) {
                     <h3 className="font-medium">{announcement.title}</h3>
                     <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-sm text-muted-foreground">{announcement.body}</p>
                     {announcement.publishedAt && (
-                      <p className="mt-2 text-xs text-muted-foreground">{formatDate(announcement.publishedAt)}</p>
+                      <time className="mt-2 block text-xs text-muted-foreground" dateTime={announcement.publishedAt}>{formatDate(announcement.publishedAt, { timeZone: "Africa/Addis_Ababa" })}</time>
                     )}
                   </article>
                 ))}

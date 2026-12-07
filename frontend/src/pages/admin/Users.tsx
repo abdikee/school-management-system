@@ -70,6 +70,7 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { UserRole, UserStatus, Gender, Student, Teacher, Parent } from "@/types/api";
+import { academicApi } from "@/services/api";
 
 // User types for the tabs
 const userTypes = [
@@ -176,6 +177,7 @@ interface UserRow {
 }
 
 export async function createUserAccount(data: CreateUserFormData, canCreateManagedAccounts: boolean) {
+  const optionalId = (value?: string) => value?.trim() || undefined;
   switch (data.role) {
     case "STUDENT":
       return usersApi.createStudent({
@@ -188,10 +190,10 @@ export async function createUserAccount(data: CreateUserFormData, canCreateManag
         dateOfBirth: data.dateOfBirth!,
         gender: data.gender!,
         address: data.address,
-        parentId: data.parentId,
-        classId: data.classId,
-        gradeLevelId: data.gradeLevelId,
-        schoolId: data.schoolId,
+        parentId: optionalId(data.parentId),
+        classId: optionalId(data.classId),
+        gradeLevelId: optionalId(data.gradeLevelId),
+        schoolId: optionalId(data.schoolId),
       });
     case "TEACHER":
       return usersApi.createTeacher({
@@ -203,7 +205,7 @@ export async function createUserAccount(data: CreateUserFormData, canCreateManag
         employeeId: data.employeeId!,
         hireDate: data.hireDate!,
         qualification: data.qualification,
-        schoolId: data.schoolId,
+        schoolId: optionalId(data.schoolId),
       });
     case "PARENT":
       return usersApi.createParent({
@@ -214,7 +216,7 @@ export async function createUserAccount(data: CreateUserFormData, canCreateManag
         phone: data.phone,
         occupation: data.occupation,
         address: data.address,
-        schoolId: data.schoolId,
+        schoolId: optionalId(data.schoolId),
         studentId: data.childStudentId!,
         relationship: data.relationship!,
         isPrimary: true,
@@ -226,7 +228,7 @@ export async function createUserAccount(data: CreateUserFormData, canCreateManag
         firstName: data.firstName,
         lastName: data.lastName,
         phone: data.phone,
-        schoolId: data.schoolId,
+        schoolId: optionalId(data.schoolId),
       });
     default:
       if (!canCreateManagedAccounts) throw new Error(`Unsupported role: ${data.role}`);
@@ -236,7 +238,7 @@ export async function createUserAccount(data: CreateUserFormData, canCreateManag
         firstName: data.firstName,
         lastName: data.lastName,
         phone: data.phone,
-        schoolId: data.schoolId,
+        schoolId: optionalId(data.schoolId),
         role: data.role as Exclude<UserRole, "SUPER_ADMIN" | "TEACHER" | "HOMEROOM_TEACHER" | "STUDENT" | "PARENT" | "CASHIER">,
       });
   }
@@ -894,6 +896,10 @@ export function CreateUserForm({ onSubmit, isLoading, onClose, canCreateManagedA
     queryFn: () => usersApi.getParents({ skip: 0, take: 100 }),
     enabled: role === "STUDENT",
   });
+  const schoolsQuery = useQuery({
+    queryKey: ["admin-user-form-schools"],
+    queryFn: () => academicApi.getSchools({ skip: 0, take: 100 }),
+  });
 
   const handleSubmit = form.handleSubmit((data) => {
     onSubmit({ ...data, role });
@@ -1252,10 +1258,29 @@ export function CreateUserForm({ onSubmit, isLoading, onClose, canCreateManagedA
             name="schoolId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>School ID</FormLabel>
-                <FormControl>
-                  <Input placeholder="School ID" {...field} />
-                </FormControl>
+                <FormLabel>School</FormLabel>
+                <Select
+                  value={field.value || "none"}
+                  onValueChange={(value) => field.onChange(value === "none" ? "" : value)}
+                  disabled={schoolsQuery.isLoading || Boolean(schoolsQuery.error)}
+                >
+                  <FormControl>
+                    <SelectTrigger aria-label="School">
+                      <SelectValue placeholder={schoolsQuery.isLoading ? "Loading schools..." : "Select a school"} />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="none">No school association</SelectItem>
+                    {schoolsQuery.data?.data.map((school) => (
+                      <SelectItem key={school.id} value={school.id}>{school.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {schoolsQuery.error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    Could not load schools. <button type="button" className="underline" onClick={() => void schoolsQuery.refetch()}>Retry</button>
+                  </p>
+                )}
                 <FormMessage />
               </FormItem>
             )}

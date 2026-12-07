@@ -1,0 +1,5 @@
+/home/abdike/Documents/PROJECT/school-management-system/frontend/public/favicon.svg
+/home/abdike/Documents/PROJECT/school-management-system/frontend/public/icons.svg
+/home/abdike/Documents/PROJECT/school-management-system/frontend/src/assets/hero.png
+/home/abdike/Documents/PROJECT/school-management-system/frontend/src/assets/react.svg
+/home/abdike/Documents/PROJECT/school-management-system/frontend/src/assets/vite.svg

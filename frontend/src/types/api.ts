@@ -752,6 +752,7 @@ export interface DashboardOverview {
     students?: number;
     teachers?: number;
     classes?: number;
+    subjects?: number;
     schools?: number;
     revenue?: number;
   };

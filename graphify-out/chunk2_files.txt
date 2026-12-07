@@ -1,0 +1,3 @@
+/home/abdike/Documents/PROJECT/school-management-system/sdd.md
+/home/abdike/Documents/PROJECT/school-management-system/srs.md
+/home/abdike/Documents/PROJECT/school-management-system/task.md
