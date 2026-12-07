@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { CreditCard, DollarSign, Receipt, RefreshCw, TrendingUp } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard, type StatCardProps } from "@/components/charts/Charts";
-import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/Feedback";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BarChartComponent } from "@/components/charts/Charts";
+import { CreditCard, DollarSign, Receipt, Search, TrendingUp } from "lucide-react";
 import { reportsApi } from "@/services/api";
+import { LoadingState, ErrorState } from "@/components/feedback/Feedback";
+import {
+  DashboardHero, MetricCard, SectionCard, ProgressBar, EmptyList,
+} from "@/components/dashboard/DashboardShell";
+import { BarChartComponent } from "@/components/charts/Charts";
 
 export function CashierDashboard() {
   const { data, isLoading, error, refetch, isFetching } = useQuery({
@@ -16,72 +15,156 @@ export function CashierDashboard() {
     staleTime: 60_000,
   });
 
-  if (isLoading) return <LoadingState message="Loading cashier dashboard..." />;
-  if (error || !data) return <ErrorState message="Could not load today's collection metrics." onRetry={() => void refetch()} />;
+  if (isLoading) return <LoadingState message="Loading cashier dashboard…" />;
+  if (error || !data) return <ErrorState message="Could not load collection metrics." onRetry={() => void refetch()} />;
 
-  const money = (amount: number) => `${data.currency ? `${data.currency} ` : ""}${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
-  const stats: StatCardProps[] = [
-    { title: "Collected today", value: money(data.todayCollectedAmount), icon: <DollarSign className="h-6 w-6" />, color: "green" },
-    { title: "Collected this month", value: money(data.monthCollectedAmount), icon: <TrendingUp className="h-6 w-6" />, color: "blue" },
-    { title: "Collected all time", value: money(data.collectedAmount), icon: <Receipt className="h-6 w-6" />, color: "violet" },
-    { title: "Outstanding", value: money(data.pendingAmount), icon: <Receipt className="h-6 w-6" />, color: "amber" },
-    { title: "Overdue balance", value: money(data.overdueAmount), icon: <CreditCard className="h-6 w-6" />, color: "red" },
-  ];
-  const collectionByFee = data.byFeeStructure
-    .filter((item) => (item.total ?? 0) > 0)
-    .map((item) => ({
-      name: item.feeStructure?.name ?? "Other fees",
-      Collected: item.collected ?? 0,
-      Outstanding: item.pending ?? 0,
+  const currency = data.currency ?? "ETB";
+  const fmt = (n: number) => `${currency} ${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+
+  const feeBar = data.byFeeStructure
+    .filter((f) => (f.total ?? (f.collected + f.pending)) > 0)
+    .slice(0, 8)
+    .map((f) => ({
+      name: f.feeStructure?.name ?? "Other",
+      Collected: f.collected ?? 0,
+      Outstanding: f.pending ?? 0,
     }));
-  const actions = [
-    { title: "Record payment", description: "Process a new payment", href: "/cashier/payments", icon: DollarSign },
-    { title: "Receipts", description: "Review issued receipts", href: "/cashier/receipts", icon: Receipt },
-    { title: "Invoice lookup", description: "Find an invoice balance", href: "/cashier/lookup", icon: CreditCard },
-    { title: "Daily report", description: "Review the day's totals", href: "/cashier/daily-report", icon: TrendingUp },
-  ];
+
+  const paidPct = data.invoices.total > 0 ? Math.round((data.invoices.paid / data.invoices.total) * 100) : 0;
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Cashier Dashboard" description="Daily collection overview and payment management" action={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}><RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />Refresh</Button>} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{stats.map((stat) => <StatCard key={stat.title} {...stat} />)}</div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: "Total invoices", value: data.invoices.total },
-          { label: "Awaiting payment", value: data.invoices.pending },
-          { label: "Partially paid", value: data.invoices.partial },
-          { label: "Paid in full", value: data.invoices.paid },
-        ].map((item) => <Card key={item.label}><CardContent className="p-4"><p className="text-sm text-muted-foreground">{item.label}</p><p className="mt-1 text-2xl font-semibold">{item.value.toLocaleString()}</p></CardContent></Card>)}
+    <div className="space-y-6 pb-8">
+      <DashboardHero
+        greeting="Cashier Station"
+        name="Daily Collections"
+        subtitle={`Today: ${fmt(data.todayCollectedAmount)}`}
+        accentColor="from-green-700"
+        onRefresh={() => void refetch()}
+        isRefreshing={isFetching}
+        icon={<DollarSign className="h-6 w-6 text-white" />}
+        action={
+          <Link
+            to="/cashier/payments"
+            className="flex items-center gap-1.5 rounded-lg bg-white/90 px-4 py-2 text-sm font-semibold text-green-800 hover:bg-white"
+          >
+            + Record payment
+          </Link>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <MetricCard title="Collected today" value={fmt(data.todayCollectedAmount)} icon={<DollarSign className="h-5 w-5" />} color="emerald" />
+        <MetricCard title="Collected this month" value={fmt(data.monthCollectedAmount)} icon={<TrendingUp className="h-5 w-5" />} color="sky" />
+        <MetricCard title="All-time collected" value={fmt(data.collectedAmount)} icon={<Receipt className="h-5 w-5" />} color="violet" />
+        <MetricCard title="Outstanding" value={fmt(data.pendingAmount)} icon={<Receipt className="h-5 w-5" />} color="amber" />
+        <MetricCard title="Overdue" value={fmt(data.overdueAmount)} icon={<CreditCard className="h-5 w-5" />} color="rose" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{actions.map(({ title, description, href, icon: Icon }) => <Button key={title} variant="outline" asChild className="h-24 justify-start"><Link to={href}><Icon className="mr-3 h-7 w-7 text-primary" /><span className="text-left"><span className="block font-medium">{title}</span><span className="text-sm text-muted-foreground">{description}</span></span></Link></Button>)}</div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Collection by fee type</CardTitle></CardHeader>
-          <CardContent>
-            {collectionByFee.length ? <BarChartComponent data={collectionByFee} xKey="name" yKeys={["Collected", "Outstanding"]} height={Math.max(220, collectionByFee.length * 56)} /> : <EmptyState title="No invoice data" description="Fee collection details will appear once invoices are available." illustration="document" />}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Invoice status</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between rounded-lg border p-4"><span>Overdue invoices</span><span className="font-semibold">{data.invoices.overdue}</span></div>
-            <div className="flex items-center justify-between rounded-lg border p-4"><span>Overdue amount</span><span className="font-semibold">{money(data.overdueAmount)}</span></div>
-            <div className="flex items-center justify-between rounded-lg border p-4"><span>Pending refunds for review</span><span className="font-semibold">{data.pendingRefunds}</span></div>
-            <Button variant="outline" asChild className="w-full"><Link to="/cashier/lookup"><CreditCard className="mr-2 h-4 w-4" />Look up an invoice</Link></Button>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Recent payments</CardTitle></CardHeader>
-          <CardContent>
-            {data.recentPayments.length ? <ul className="divide-y">{data.recentPayments.map((payment) => <li key={payment.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-medium">{payment.invoice?.student?.user ? `${payment.invoice.student.user.firstName} ${payment.invoice.student.user.lastName}` : "Student"}</p><p className="text-sm text-muted-foreground">{payment.invoice?.feeStructure?.name ?? "Payment"} · {(payment.method ?? payment.paymentMethod).replaceAll("_", " ")}</p><time className="text-xs text-muted-foreground" dateTime={payment.paidAt}>{new Date(payment.paidAt).toLocaleString()}</time></div><span className="font-semibold">{money(payment.amount)}</span></li>)}</ul> : <EmptyState title="No payments recorded" description="New payments will appear here." illustration="document" />}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Recent receipts</CardTitle></CardHeader>
-          <CardContent>
-            {data.recentReceipts.length ? <ul className="divide-y">{data.recentReceipts.map((receipt) => <li key={receipt.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-medium">{receipt.receiptNumber}</p><p className="text-sm text-muted-foreground">{receipt.student.user.firstName} {receipt.student.user.lastName} · {receipt.status}</p><time className="text-xs text-muted-foreground" dateTime={receipt.receivedAt}>{new Date(receipt.receivedAt).toLocaleString()}</time></div><span className="font-semibold">{money(receipt.amount)}</span></li>)}</ul> : <EmptyState title="No receipts issued" description="Receipts appear here after payments are recorded." illustration="document" />}
-          </CardContent>
-        </Card>
+
+      {/* Invoice status */}
+      <SectionCard title="Invoice status" description={`${data.invoices.total} total invoices · ${paidPct}% fully paid`}>
+        <ProgressBar value={paidPct} color="emerald" label={`${data.invoices.paid} paid of ${data.invoices.total}`} />
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+          {[
+            { label: "Open", value: data.invoices.pending, color: "text-sky-700" },
+            { label: "Partial", value: data.invoices.partial, color: "text-amber-700" },
+            { label: "Paid", value: data.invoices.paid, color: "text-emerald-700" },
+            { label: "Overdue", value: data.invoices.overdue, color: "text-rose-700" },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl bg-slate-50 py-3 text-center dark:bg-slate-800/60">
+              <p className={`text-2xl font-bold ${item.color} dark:opacity-90`}>{item.value.toLocaleString()}</p>
+              <p className="text-xs text-slate-500">{item.label}</p>
+            </div>
+          ))}
+        </div>
+      </SectionCard>
+
+      {/* Quick actions */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          { label: "Record payment", href: "/cashier/payments", icon: DollarSign, color: "bg-green-600 text-white" },
+          { label: "Issue receipt", href: "/cashier/receipts", icon: Receipt, color: "bg-sky-50 text-sky-700" },
+          { label: "Invoice lookup", href: "/cashier/lookup", icon: Search, color: "bg-violet-50 text-violet-700" },
+          { label: "Daily report", href: "/cashier/daily-report", icon: TrendingUp, color: "bg-amber-50 text-amber-700" },
+        ].map(({ label, href, icon: Icon, color }) => (
+          <Link key={href} to={href} className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white p-4 transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700/60 dark:bg-slate-900">
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${color}`}><Icon className="h-5 w-5" /></span>
+            <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">{label}</span>
+          </Link>
+        ))}
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-2">
+        {/* Fee type chart */}
+        <SectionCard title="Collection by fee type">
+          {feeBar.length === 0 ? (
+            <EmptyList message="No fee data available." />
+          ) : (
+            <BarChartComponent data={feeBar} xKey="name" yKeys={["Collected", "Outstanding"]} height={Math.max(200, feeBar.length * 52)} colors={["#16a34a", "#f59e0b"]} />
+          )}
+        </SectionCard>
+
+        {/* Invoice alerts */}
+        <SectionCard title="Outstanding alerts">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 dark:border-rose-800 dark:bg-rose-900/20">
+              <span className="text-sm font-medium text-rose-900 dark:text-rose-200">Overdue invoices</span>
+              <span className="text-2xl font-bold text-rose-900 dark:text-rose-200">{data.invoices.overdue}</span>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 dark:border-rose-800 dark:bg-rose-900/20">
+              <span className="text-sm font-medium text-rose-900 dark:text-rose-200">Overdue amount</span>
+              <span className="text-lg font-bold text-rose-900 dark:text-rose-200">{fmt(data.overdueAmount)}</span>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 dark:border-amber-800 dark:bg-amber-900/20">
+              <span className="text-sm font-medium text-amber-900 dark:text-amber-200">Pending refunds</span>
+              <div className="flex items-center gap-3">
+                <span className="text-2xl font-bold text-amber-900 dark:text-amber-200">{data.pendingRefunds}</span>
+                <Link to="/cashier/lookup" className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700">Lookup</Link>
+              </div>
+            </div>
+          </div>
+        </SectionCard>
+
+        {/* Recent payments */}
+        <SectionCard title="Recent payments" action={<Link to="/cashier/payments" className="text-sm font-medium text-green-700 hover:underline dark:text-green-400">View all</Link>}>
+          {data.recentPayments.length === 0 ? (
+            <EmptyList message="No payments recorded yet." />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.recentPayments.slice(0, 6).map((p: any) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-medium text-sm text-slate-800 dark:text-slate-200">
+                      {p.invoice?.student?.user ? `${p.invoice.student.user.firstName} ${p.invoice.student.user.lastName}` : "Student"}
+                    </p>
+                    <p className="text-xs text-slate-500">{p.invoice?.feeStructure?.name ?? "Payment"} · {(p.method ?? p.paymentMethod).replace(/_/g, " ")}</p>
+                    <time className="text-xs text-slate-400" dateTime={p.paidAt}>{new Date(p.paidAt).toLocaleString()}</time>
+                  </div>
+                  <span className="font-bold text-sm text-emerald-700 dark:text-emerald-400">{fmt(p.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+
+        {/* Recent receipts */}
+        <SectionCard title="Recent receipts" action={<Link to="/cashier/receipts" className="text-sm font-medium text-green-700 hover:underline dark:text-green-400">View all</Link>}>
+          {data.recentReceipts.length === 0 ? (
+            <EmptyList message="No receipts issued yet." />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.recentReceipts.slice(0, 6).map((r: any) => (
+                <li key={r.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-medium text-sm text-slate-800 dark:text-slate-200">{r.receiptNumber}</p>
+                    <p className="text-xs text-slate-500">{r.student.user.firstName} {r.student.user.lastName} · {r.status}</p>
+                    <time className="text-xs text-slate-400" dateTime={r.receivedAt}>{new Date(r.receivedAt).toLocaleString()}</time>
+                  </div>
+                  <span className="font-semibold text-sm text-slate-700 dark:text-slate-200">{fmt(r.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
       </div>
     </div>
   );

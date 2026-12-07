@@ -1,32 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  Award,
-  Bell,
-  BookOpen,
-  CalendarDays,
-  ClipboardCheck,
-  RefreshCw,
-  Clock3,
-  DollarSign,
-  FileText,
-  GraduationCap,
-  MapPin,
-} from "lucide-react";
 import { Link } from "react-router-dom";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/charts/Charts";
-import { ErrorState, LoadingState } from "@/components/feedback/Feedback";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import {
+  Award, Bell, BookOpen, CalendarDays, Clock3,
+  DollarSign, FileText, GraduationCap, MapPin, ClipboardCheck,
+} from "lucide-react";
 import { reportsApi } from "@/services/api";
+import { LoadingState, ErrorState } from "@/components/feedback/Feedback";
+import {
+  DashboardHero, MetricCard, SectionCard, ProgressBar, EmptyList,
+} from "@/components/dashboard/DashboardShell";
+import { PieChartComponent } from "@/components/charts/Charts";
 import type { StudentDashboard } from "@/types/api";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null;
 }
-
 function readSubjectResults(value: unknown) {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
@@ -34,317 +23,247 @@ function readSubjectResults(value: unknown) {
     return [{
       id: typeof item.subjectId === "string" ? item.subjectId : item.subjectName,
       name: item.subjectName,
-      score: typeof item.percentage === "number"
-        ? item.percentage
-        : typeof item.annualPercentage === "number"
-          ? item.annualPercentage
-          : null,
-      grade: typeof item.grade === "string"
-        ? item.grade
-        : typeof item.annualGrade === "string"
-          ? item.annualGrade
-          : null,
+      score: typeof item.percentage === "number" ? item.percentage : typeof item.annualPercentage === "number" ? item.annualPercentage : null,
+      grade: typeof item.grade === "string" ? item.grade : typeof item.annualGrade === "string" ? item.annualGrade : null,
     }];
   });
 }
 
-function EmptyLine({ children }: { children: string }) {
-  return <p className="py-5 text-center text-sm text-muted-foreground">{children}</p>;
+function assignmentStatus(a: StudentDashboard["assignments"][number]) {
+  const sub = a.submissions?.[0];
+  if (sub?.status === "GRADED") return { label: "Graded", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" };
+  if (sub?.status === "RETURNED") return { label: "Returned", cls: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" };
+  if (sub?.status === "SUBMITTED") return { label: "Submitted", cls: "bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300" };
+  return new Date(a.dueAt).getTime() < Date.now()
+    ? { label: "Overdue", cls: "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300" }
+    : { label: "Pending", cls: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" };
 }
 
-function getAssignmentStatus(assignment: StudentDashboard["assignments"][number]) {
-  const submission = assignment.submissions?.[0];
-  if (submission?.status === "GRADED") return "Graded";
-  if (submission?.status === "RETURNED") return "Returned for revision";
-  if (submission?.status === "SUBMITTED") return "Submitted";
-  return new Date(assignment.dueAt).getTime() < Date.now() ? "Overdue" : "Not submitted";
-}
+export function StudentDashboard() {
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
+    queryKey: ["student-dashboard"],
+    queryFn: () => reportsApi.getStudentDashboard(),
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+  });
 
-function assignmentStatusClass(status: string) {
-  if (status === "Submitted" || status === "Graded") return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200";
-  if (status === "Returned for revision" || status === "Overdue") return "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200";
-  return "bg-muted text-muted-foreground";
-}
+  if (isLoading) return <LoadingState message="Loading your dashboard…" />;
+  if (error || !data) return <ErrorState message="Could not load your student data." onRetry={() => void refetch()} />;
 
-function DashboardSections({ dashboard }: { dashboard: StudentDashboard }) {
-  const latestSemester = dashboard.results.semesters[0];
-  const subjects = readSubjectResults(latestSemester?.subjectResults ?? dashboard.results.annual?.subjectResults);
-  const openAssignments = dashboard.assignments.filter((assignment) => {
-    const submission = assignment.submissions?.[0];
-    return !submission || submission.status === "RETURNED";
-  }).length;
+  const latestSemester = data.results.semesters[0];
+  const subjects = readSubjectResults(latestSemester?.subjectResults ?? data.results.annual?.subjectResults);
+  const attendanceRate = data.attendance.attendanceRate;
+  const openAssignments = data.assignments.filter((a) => { const s = a.submissions?.[0]; return !s || s.status === "RETURNED"; }).length;
+
+  const attendancePie = [
+    { name: "Present", value: data.attendance.present },
+    { name: "Absent", value: data.attendance.absent },
+    { name: "Late", value: data.attendance.late },
+    { name: "Excused", value: data.attendance.excused },
+  ].filter((d) => d.value > 0);
 
   return (
-    <>
+    <div className="space-y-6 pb-8">
+      <DashboardHero
+        greeting="Welcome back"
+        name={`${data.student.firstName} ${data.student.lastName}`}
+        subtitle={[data.gradeLevel?.name, data.class?.name].filter(Boolean).join(" · ")}
+        meta={data.academicYear?.name ?? ""}
+        accentColor="from-indigo-600"
+        onRefresh={() => void refetch()}
+        isRefreshing={isFetching}
+        icon={<GraduationCap className="h-6 w-6 text-white" />}
+        action={
+          data.unreadNotifications ? (
+            <Link
+              to="/student/communication"
+              className="flex items-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3 py-1.5 text-sm font-medium text-white hover:bg-white/20"
+            >
+              <Bell className="h-4 w-4" />
+              <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-xs font-bold">{data.unreadNotifications}</span>
+            </Link>
+          ) : undefined
+        }
+      />
+
+      {/* Metrics */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Attendance"
-          value={`${dashboard.attendance.attendanceRate}%`}
-          icon={<ClipboardCheck className="h-6 w-6" />}
-          color="green"
-        />
-        <StatCard
+        <MetricCard title="Attendance" value={`${attendanceRate}%`} subtitle={`${data.attendance.present} present of ${data.attendance.total}`} icon={<ClipboardCheck className="h-5 w-5" />} color="emerald" />
+        <MetricCard
           title="Published average"
-          value={dashboard.results.annual?.overallScore != null
-            ? `${dashboard.results.annual.overallScore}%`
-            : latestSemester?.overallScore != null
-              ? `${latestSemester.overallScore}%`
-              : "—"}
-          icon={<Award className="h-6 w-6" />}
-          color="blue"
+          value={data.results.annual?.overallScore != null ? `${data.results.annual.overallScore}%` : latestSemester?.overallScore != null ? `${latestSemester.overallScore}%` : "—"}
+          subtitle={data.results.annual ? "Annual result" : latestSemester ? latestSemester.semester.name : "No results yet"}
+          icon={<Award className="h-5 w-5" />}
+          color="indigo"
         />
-        <StatCard
-          title="Assignments to work on"
-          value={openAssignments}
-          icon={<FileText className="h-6 w-6" />}
-          color="amber"
-        />
-        <StatCard
-          title="Open fee invoices"
-          value={dashboard.pendingInvoices}
-          icon={<DollarSign className="h-6 w-6" />}
-          color="violet"
-        />
+        <MetricCard title="Open assignments" value={openAssignments} subtitle={`${data.assignments.length} total`} icon={<FileText className="h-5 w-5" />} color="amber" />
+        <MetricCard title="Fee invoices" value={data.pendingInvoices} subtitle="Pending payment" icon={<DollarSign className="h-5 w-5" />} color={data.pendingInvoices > 0 ? "rose" : "emerald"} />
       </div>
 
+      {/* Quick links */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          { label: "Class timetable", detail: "View your weekly schedule", href: "/student/schedule", icon: CalendarDays },
-          { label: "Attendance report", detail: "Review your attendance", href: "/student/reports", icon: ClipboardCheck },
-          { label: "Fee invoices", detail: "Review balances and payments", href: "/student/fees", icon: DollarSign },
-          { label: "Report cards", detail: "Open published reports", href: "/student/report-cards", icon: GraduationCap },
+          { label: "Class timetable", detail: "Weekly schedule", href: "/student/schedule", icon: CalendarDays, color: "bg-indigo-50 text-indigo-700" },
+          { label: "Attendance", detail: "My records", href: "/student/reports", icon: ClipboardCheck, color: "bg-emerald-50 text-emerald-700" },
+          { label: "Fee invoices", detail: "Balances & payments", href: "/student/fees", icon: DollarSign, color: "bg-amber-50 text-amber-700" },
+          { label: "Report cards", detail: "Published reports", href: "/student/report-cards", icon: GraduationCap, color: "bg-sky-50 text-sky-700" },
         ].map((item) => (
           <Link
             key={item.href}
             to={item.href}
-            className="flex items-center gap-3 rounded-xl border border-border/70 bg-card/70 p-4 transition hover:border-emerald-300 hover:bg-emerald-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:hover:bg-emerald-950/20"
+            className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white p-4 transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700/60 dark:bg-slate-900"
           >
-            <item.icon className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
-            <span className="min-w-0">
-              <span className="block font-medium">{item.label}</span>
-              <span className="block text-xs text-muted-foreground">{item.detail}</span>
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.color}`}>
+              <item.icon className="h-5 w-5" />
+            </span>
+            <span>
+              <span className="block font-semibold text-slate-800 dark:text-slate-100">{item.label}</span>
+              <span className="block text-xs text-slate-500 dark:text-slate-400">{item.detail}</span>
             </span>
           </Link>
         ))}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="flex items-center gap-2"><ClipboardCheck className="h-5 w-5 text-emerald-700" /> Attendance summary</CardTitle>
-            <Link to="/student/reports" className="text-sm font-medium text-emerald-700 hover:underline">Full report</Link>
-          </CardHeader>
-          <CardContent>
-            {dashboard.attendance.total === 0 ? (
-              <EmptyLine>No attendance has been recorded for this academic year.</EmptyLine>
-            ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {[
-                  { label: "Present", value: dashboard.attendance.present },
-                  { label: "Absent", value: dashboard.attendance.absent },
-                  { label: "Late", value: dashboard.attendance.late },
-                  { label: "Excused", value: dashboard.attendance.excused },
-                ].map((item) => <div key={item.label} className="rounded-xl border border-border/70 p-4 text-center"><p className="text-2xl font-semibold">{item.value}</p><p className="text-xs text-muted-foreground">{item.label}</p></div>)}
-                <p className="col-span-2 text-xs text-muted-foreground sm:col-span-4">Based on {dashboard.attendance.total} recorded attendance entries.</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="flex items-center gap-2"><BookOpen className="h-5 w-5 text-emerald-700" /> Published subject results</CardTitle>
-            <Link to="/student/results" className="text-sm font-medium text-emerald-700 hover:underline">All results</Link>
-          </CardHeader>
-          <CardContent>
-            {subjects.length === 0 ? (
-              <EmptyLine>No published subject results yet.</EmptyLine>
-            ) : (
-              <div className="divide-y divide-border">
-                {subjects.map((subject) => (
-                  <div key={subject.id} className="flex items-center justify-between gap-4 py-3">
-                    <span className="font-medium">{subject.name}</span>
-                    <span className="text-sm text-muted-foreground">
-                      {subject.score == null ? "—" : `${subject.score}%`}
-                      {subject.grade ? ` · ${subject.grade}` : ""}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-            {latestSemester && (
-              <p className="mt-3 text-xs text-muted-foreground">
-                Latest publication: {latestSemester.semester.name}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="flex items-center gap-2"><CalendarDays className="h-5 w-5 text-emerald-700" /> Upcoming examinations</CardTitle>
-            <Link to="/student/examinations" className="text-sm font-medium text-emerald-700 hover:underline">Exam schedule</Link>
-          </CardHeader>
-          <CardContent>
-            {dashboard.examSchedules.length === 0 ? (
-              <EmptyLine>No upcoming examinations have been published.</EmptyLine>
-            ) : (
-              <div className="space-y-3">
-                {dashboard.examSchedules.map((exam) => (
-                  <div key={exam.id} className="rounded-xl border border-border/70 p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="font-medium">{exam.subject.name}</p>
-                        <p className="text-sm text-muted-foreground">{exam.examination.name}</p>
-                      </div>
-                      <time className="text-sm font-medium" dateTime={exam.date}>{formatDate(exam.date, { timeZone: "Africa/Addis_Ababa" })}</time>
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" /><time dateTime={exam.startTime}>{formatDateTime(exam.startTime, { hour: "numeric", minute: "2-digit", timeZone: "Africa/Addis_Ababa" })}</time></span>
-                      {exam.room && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{exam.room}</span>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5 text-emerald-700" /> Assignments</CardTitle>
-            <Link to="/student/assignments" className="text-sm font-medium text-emerald-700 hover:underline">View all</Link>
-          </CardHeader>
-          <CardContent>
-            {dashboard.assignments.length === 0 ? (
-              <EmptyLine>No assignments are currently available.</EmptyLine>
-            ) : (
-              <div className="space-y-3">
-                {dashboard.assignments.map((assignment) => {
-                  const status = getAssignmentStatus(assignment);
-                  return (
-                    <Link
-                      key={assignment.id}
-                      to="/student/assignments"
-                      className="flex flex-col gap-3 rounded-xl border border-border/70 p-4 transition hover:border-emerald-300 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:hover:bg-emerald-950/20 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{assignment.title}</span>
-                        <span className="block text-sm text-muted-foreground">{assignment.classSubject.subject.name}</span>
-                        {assignment.submissions?.[0]?.feedback && (
-                          <span className="mt-1 block line-clamp-2 text-xs text-muted-foreground">Feedback: {assignment.submissions[0].feedback}</span>
-                        )}
-                      </span>
-                      <span className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end">
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${assignmentStatusClass(status)}`}>{status}</span>
-                        <time className="text-xs text-muted-foreground" dateTime={assignment.dueAt}>Due {formatDate(assignment.dueAt, { timeZone: "Africa/Addis_Ababa" })}</time>
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="flex items-center gap-2"><Bell className="h-5 w-5 text-emerald-700" /> School announcements</CardTitle>
-            <Link to="/student/announcements" className="text-sm font-medium text-emerald-700 hover:underline">More</Link>
-          </CardHeader>
-          <CardContent>
-            {dashboard.announcements.length === 0 ? (
-              <EmptyLine>No announcements at this time.</EmptyLine>
-            ) : (
-              <div className="space-y-4">
-                {dashboard.announcements.map((announcement) => (
-                  <article key={announcement.id} className="border-b border-border/70 pb-4 last:border-0 last:pb-0">
-                    <h3 className="font-medium">{announcement.title}</h3>
-                    <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-sm text-muted-foreground">{announcement.body}</p>
-                    {announcement.publishedAt && (
-                      <time className="mt-2 block text-xs text-muted-foreground" dateTime={announcement.publishedAt}>{formatDate(announcement.publishedAt, { timeZone: "Africa/Addis_Ababa" })}</time>
-                    )}
-                  </article>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><GraduationCap className="h-5 w-5 text-emerald-700" /> Report cards</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {dashboard.reportCards.length === 0 ? (
-            <EmptyLine>No published report cards yet.</EmptyLine>
+        {/* Attendance pie */}
+        <SectionCard title="Attendance breakdown" description={`${data.attendance.total} records this academic year`} action={<Link to="/student/reports" className="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">Full report</Link>}>
+          {data.attendance.total === 0 ? (
+            <EmptyList message="No attendance recorded yet." />
           ) : (
-            <div className="flex flex-wrap gap-3">
-              {dashboard.reportCards.map((reportCard) => (
-                <Link
-                  key={reportCard.id}
-                  to="/student/report-cards"
-                  className="rounded-xl border border-border/70 px-4 py-3 transition hover:border-emerald-300 hover:bg-emerald-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:hover:bg-emerald-950/20"
-                >
-                  <p className="font-medium">{reportCard.term.replace("_", " ")}</p>
-                  <p className="text-sm text-muted-foreground">{reportCard.academicYear.name}</p>
-                </Link>
-              ))}
-            </div>
+            <>
+              <PieChartComponent data={attendancePie} height={180} innerRadius={45} outerRadius={80} colors={["#16a34a", "#ef4444", "#f59e0b", "#0ea5e9"]} />
+              <div className="mt-3 grid grid-cols-4 gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                {[
+                  { label: "Present", value: data.attendance.present, color: "text-emerald-700" },
+                  { label: "Absent", value: data.attendance.absent, color: "text-rose-700" },
+                  { label: "Late", value: data.attendance.late, color: "text-amber-700" },
+                  { label: "Excused", value: data.attendance.excused, color: "text-sky-700" },
+                ].map((item) => (
+                  <div key={item.label} className="text-center">
+                    <p className={`text-lg font-bold ${item.color}`}>{item.value}</p>
+                    <p className="text-xs text-slate-500">{item.label}</p>
+                  </div>
+                ))}
+              </div>
+              <ProgressBar value={attendanceRate} color="emerald" label="Attendance rate" className="mt-3" />
+            </>
           )}
-        </CardContent>
-      </Card>
-    </>
-  );
-}
+        </SectionCard>
 
-export function StudentDashboard() {
-  const { data: dashboard, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["student-dashboard"],
-    queryFn: () => reportsApi.getStudentDashboard(),
-    staleTime: 60 * 1000,
-    refetchInterval: 60 * 1000,
-  });
+        {/* Published results */}
+        <SectionCard title="Published subject results" description={latestSemester ? `Latest: ${latestSemester.semester.name}` : "Annual results"} action={<Link to="/student/results" className="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">All results</Link>}>
+          {subjects.length === 0 ? (
+            <EmptyList message="No published results yet." />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {subjects.map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-3 py-3">
+                  <span className="font-medium text-slate-800 dark:text-slate-200">{s.name}</span>
+                  <div className="flex items-center gap-2">
+                    {s.grade && <span className="rounded-lg bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">{s.grade}</span>}
+                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{s.score != null ? `${s.score}%` : "—"}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
 
-  if (isLoading) return <LoadingState message="Loading your dashboard..." />;
-  if (isError || !dashboard) {
-    return (
-      <ErrorState
-        title="Dashboard unavailable"
-        message="We couldn't load your student information. Try again."
-        onRetry={() => { void refetch(); }}
-      />
-    );
-  }
+        {/* Upcoming exams */}
+        <SectionCard title="Upcoming examinations" action={<Link to="/student/examinations" className="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">Exam schedule</Link>}>
+          {data.examSchedules.length === 0 ? (
+            <EmptyList message="No upcoming examinations published." />
+          ) : (
+            <ul className="space-y-3">
+              {data.examSchedules.map((exam) => (
+                <li key={exam.id} className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-700/60 dark:bg-slate-800/40">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-slate-800 dark:text-slate-200">{exam.subject.name}</p>
+                      <p className="text-xs text-slate-500">{exam.examination.name}</p>
+                    </div>
+                    <time className="text-sm font-medium text-indigo-700 dark:text-indigo-400" dateTime={exam.date}>
+                      {formatDate(exam.date, { timeZone: "Africa/Addis_Ababa" })}
+                    </time>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-500">
+                    <span className="flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" />{formatDateTime(exam.startTime, { hour: "numeric", minute: "2-digit", timeZone: "Africa/Addis_Ababa" })}</span>
+                    {exam.room && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{exam.room}</span>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title={`Hello, ${dashboard.student.firstName}`}
-        description={[
-          dashboard.academicYear?.name,
-          dashboard.gradeLevel?.name,
-          dashboard.class?.name,
-        ].filter(Boolean).join(" · ") || "Your student overview"}
-        action={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}><RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />Refresh</Button>}
-      />
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-100">
-        <span className="font-medium">{dashboard.student.firstName} {dashboard.student.lastName}</span>
-        <span>Student ID: {dashboard.student.studentId}</span>
-        {dashboard.academicYear && <span>Academic year: {dashboard.academicYear.name}</span>}
-        {dashboard.class && <span>Class: {dashboard.class.name}</span>}
+        {/* Assignments */}
+        <SectionCard title="Assignments" action={<Link to="/student/assignments" className="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">View all</Link>}>
+          {data.assignments.length === 0 ? (
+            <EmptyList message="No assignments at this time." />
+          ) : (
+            <ul className="space-y-2">
+              {data.assignments.slice(0, 5).map((a) => {
+                const { label, cls } = assignmentStatus(a);
+                return (
+                  <li key={a.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-sm text-slate-800 dark:text-slate-200">{a.title}</p>
+                      <p className="text-xs text-slate-500">{a.classSubject.subject.name}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}`}>{label}</span>
+                      <time className="mt-1 block text-xs text-slate-400" dateTime={a.dueAt}>
+                        Due {formatDate(a.dueAt, { timeZone: "Africa/Addis_Ababa" })}
+                      </time>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </SectionCard>
+
+        {/* Announcements */}
+        <SectionCard title="School announcements" action={<Link to="/student/announcements" className="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">More</Link>}>
+          {data.announcements.length === 0 ? (
+            <EmptyList message="No announcements at this time." />
+          ) : (
+            <ul className="space-y-4">
+              {data.announcements.slice(0, 4).map((ann) => (
+                <li key={ann.id} className="border-b border-slate-100 pb-4 last:border-0 last:pb-0 dark:border-slate-800">
+                  <p className="font-semibold text-slate-800 dark:text-slate-200">{ann.title}</p>
+                  <p className="mt-1 line-clamp-2 text-sm text-slate-500">{ann.body}</p>
+                  {ann.publishedAt && <time className="mt-1 block text-xs text-slate-400" dateTime={ann.publishedAt}>{formatDate(ann.publishedAt, { timeZone: "Africa/Addis_Ababa" })}</time>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+
+        {/* Report cards */}
+        <SectionCard title="Published report cards" action={<Link to="/student/report-cards" className="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">View all</Link>}>
+          {data.reportCards.length === 0 ? (
+            <EmptyList message="No published report cards yet." />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.reportCards.slice(0, 4).map((rc: any) => (
+                <li key={rc.id} className="flex items-center justify-between gap-3 py-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-900/30">
+                      <BookOpen className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm text-slate-800 dark:text-slate-200">{rc.term.replaceAll("_", " ")}</p>
+                      <p className="text-xs text-slate-500">{rc.academicYear?.name}</p>
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">Published</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
       </div>
-      <DashboardSections dashboard={dashboard} />
-      {dashboard.unreadNotifications > 0 && (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <AlertCircle className="h-4 w-4" />
-          {dashboard.unreadNotifications} unread notification{dashboard.unreadNotifications === 1 ? "" : "s"}
-          <Button asChild size="sm" variant="link" className="h-auto p-0">
-            <Link to="/student/communication">Open inbox</Link>
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

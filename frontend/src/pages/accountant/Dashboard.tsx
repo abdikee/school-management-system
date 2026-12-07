@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Award, CreditCard, DollarSign, FileText, RefreshCw, Receipt, TrendingUp } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard, type StatCardProps } from "@/components/charts/Charts";
-import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/Feedback";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Award, CreditCard, DollarSign, FileText, Receipt, TrendingUp } from "lucide-react";
 import { reportsApi } from "@/services/api";
+import { LoadingState, ErrorState } from "@/components/feedback/Feedback";
+import {
+  DashboardHero, MetricCard, SectionCard, ProgressBar, StatRow, EmptyList,
+} from "@/components/dashboard/DashboardShell";
+import { BarChartComponent, AreaChartComponent } from "@/components/charts/Charts";
 
 export function AccountantDashboard() {
   const { data, isLoading, error, refetch, isFetching } = useQuery({
@@ -15,70 +15,153 @@ export function AccountantDashboard() {
     staleTime: 60_000,
   });
 
-  if (isLoading) return <LoadingState message="Loading finance dashboard..." />;
+  if (isLoading) return <LoadingState message="Loading finance dashboard…" />;
   if (error || !data) return <ErrorState message="Could not load financial metrics." onRetry={() => void refetch()} />;
 
-  const money = (amount: number) => `${data.currency ? `${data.currency} ` : ""}${amount.toLocaleString()}`;
-  const stats: StatCardProps[] = [
-    { title: "Collected today", value: money(data.todayCollectedAmount), icon: <DollarSign className="h-6 w-6" />, color: "green" },
-    { title: "Collected this month", value: money(data.monthCollectedAmount), icon: <TrendingUp className="h-6 w-6" />, color: "blue" },
-    { title: "Outstanding", value: money(data.pendingAmount), icon: <CreditCard className="h-6 w-6" />, color: "amber" },
-    { title: "Overdue", value: money(data.overdueAmount), icon: <Receipt className="h-6 w-6" />, color: "red" },
-  ];
-  const actions: Array<{ title: string; description: string; href: string; icon: typeof DollarSign }> = [
-    { title: "Fee structures", description: "Configure school fees", href: "/accountant/fee-structures", icon: DollarSign },
-    { title: "Invoices", description: "Review student balances", href: "/accountant/invoices", icon: FileText },
-    { title: "Refunds", description: "Review pending requests", href: "/accountant/refunds", icon: Receipt },
-    { title: "Financial reports", description: "View collection reports", href: "/accountant/reports", icon: TrendingUp },
-  ];
+  const currency = data.currency ?? "ETB";
+  const fmt = (n: number) => `${currency} ${n.toLocaleString()}`;
+  const collectionPct = data.totalRevenue > 0 ? Math.round((data.collectedAmount / data.totalRevenue) * 100) : 0;
+
+  const monthlyData = (data.monthlyRevenue ?? []).slice(-6).map((m: any) => ({
+    name: new Date(`${m.month}-01T00:00:00`).toLocaleDateString(undefined, { month: "short" }),
+    Collected: m.amount,
+  }));
+
+  const feeBar = data.byFeeStructure
+    .filter((f) => (f.total ?? (f.collected + f.pending)) > 0)
+    .slice(0, 8)
+    .map((f) => ({
+      name: f.feeStructure?.name ?? "Other",
+      Collected: f.collected ?? 0,
+      Outstanding: f.pending ?? 0,
+    }));
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Accountant Dashboard" description="Collections, outstanding balances, refunds, and receipts" action={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}><RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />Refresh</Button>} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map((stat) => <StatCard key={stat.title} {...stat} />)}</div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{actions.map(({ title, description, href, icon: Icon }) => <Button key={title} variant="outline" asChild className="h-24 justify-start"><Link to={href}><Icon className="mr-3 h-7 w-7 text-primary" /><span className="text-left"><span className="block font-medium">{title}</span><span className="text-sm text-muted-foreground">{description}</span></span></Link></Button>)}</div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Recent payments</CardTitle></CardHeader>
-          <CardContent>
-            {data.recentPayments.length ? <ul className="divide-y">{data.recentPayments.map((payment) => <li key={payment.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-medium">{payment.invoice?.student?.user ? `${payment.invoice.student.user.firstName} ${payment.invoice.student.user.lastName}` : "Student"}</p><p className="text-sm text-muted-foreground">{payment.invoice?.feeStructure?.name ?? "Payment"} · {payment.method.replaceAll("_", " ")}{payment.reference ? ` · ${payment.reference}` : ""}</p><time className="text-xs text-muted-foreground" dateTime={payment.paidAt}>{new Date(payment.paidAt).toLocaleString()}</time></div><span className="font-semibold">{money(payment.amount)}</span></li>)}</ul> : <EmptyState title="No payments recorded" description="Recorded payments will appear here." illustration="document" />}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Recent receipts</CardTitle></CardHeader>
-          <CardContent>
-            {data.recentReceipts.length ? <ul className="divide-y">{data.recentReceipts.map((receipt) => <li key={receipt.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-medium">{receipt.receiptNumber}</p><p className="text-sm text-muted-foreground">{receipt.student.user.firstName} {receipt.student.user.lastName} · {receipt.status}</p><time className="text-xs text-muted-foreground" dateTime={receipt.receivedAt}>{new Date(receipt.receivedAt).toLocaleString()}</time></div><span className="font-semibold">{money(receipt.amount)}</span></li>)}</ul> : <EmptyState title="No receipts issued" description="Receipts are listed here after a payment is recorded." illustration="document" />}
-          </CardContent>
-        </Card>
+    <div className="space-y-6 pb-8">
+      <DashboardHero
+        greeting="Finance Office"
+        name="Accountant Dashboard"
+        subtitle="Collections, balances, refunds and receipts"
+        accentColor="from-amber-600"
+        onRefresh={() => void refetch()}
+        isRefreshing={isFetching}
+        icon={<DollarSign className="h-6 w-6 text-white" />}
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard title="Collected today" value={fmt(data.todayCollectedAmount)} icon={<DollarSign className="h-5 w-5" />} color="emerald" />
+        <MetricCard title="Collected this month" value={fmt(data.monthCollectedAmount)} icon={<TrendingUp className="h-5 w-5" />} color="sky" />
+        <MetricCard title="Outstanding" value={fmt(data.pendingAmount)} icon={<CreditCard className="h-5 w-5" />} color="amber" />
+        <MetricCard title="Overdue" value={fmt(data.overdueAmount)} icon={<Receipt className="h-5 w-5" />} color="rose" />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Collections by month</CardTitle></CardHeader>
-          <CardContent>
-            {data.monthlyRevenue?.length ? <ul className="divide-y">{data.monthlyRevenue.slice(-6).map((month) => <li key={month.month} className="flex justify-between py-2 text-sm"><span>{new Date(`${month.month}-01T00:00:00`).toLocaleDateString(undefined, { year: "numeric", month: "long" })}</span><span className="font-medium">{money(month.amount)}</span></li>)}</ul> : <EmptyState title="No collection history" description="Monthly collection totals will appear after payments are recorded." illustration="document" />}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Fee structure balances</CardTitle></CardHeader>
-          <CardContent>
-            {data.byFeeStructure.length ? <ul className="divide-y">{data.byFeeStructure.map((item) => <li key={item.feeStructure?.id ?? item.feeStructure?.name} className="py-3"><div className="mb-1 flex justify-between gap-3"><span className="font-medium">{item.feeStructure?.name ?? "Fee structure"}</span><span className="text-sm">{money(item.collected)} collected</span></div><p className="text-sm text-muted-foreground">{money(item.pending)} outstanding · {money(item.overdue)} overdue</p></li>)}</ul> : <EmptyState title="No fee structures configured" description="Create fee structures to see collection breakdowns." illustration="document" />}
-          </CardContent>
-        </Card>
+
+      {/* Collection rate */}
+      <SectionCard title="Collection rate" description={`${fmt(data.collectedAmount)} collected of ${fmt(data.totalRevenue)} total billed`}>
+        <ProgressBar value={collectionPct} color="emerald" label={`${collectionPct}% collected`} />
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+          {[
+            { label: "Total", value: data.invoices.total, color: "text-slate-700" },
+            { label: "Open", value: data.invoices.pending, color: "text-sky-700" },
+            { label: "Partial", value: data.invoices.partial, color: "text-amber-700" },
+            { label: "Paid", value: data.invoices.paid, color: "text-emerald-700" },
+            { label: "Overdue", value: data.invoices.overdue, color: "text-rose-700" },
+          ].map((item) => (
+            <div key={item.label} className="text-center rounded-xl bg-slate-50 py-3 dark:bg-slate-800/60">
+              <p className={`text-xl font-bold ${item.color} dark:opacity-90`}>{item.value}</p>
+              <p className="text-xs text-slate-500">{item.label}</p>
+            </div>
+          ))}
+        </div>
+      </SectionCard>
+
+      <div className="grid gap-6 xl:grid-cols-2">
+        {/* Monthly collections area chart */}
+        <SectionCard title="Monthly collections" description="Last 6 months">
+          {monthlyData.length === 0 ? (
+            <EmptyList message="No collection history yet." />
+          ) : (
+            <AreaChartComponent data={monthlyData} xKey="name" yKeys={["Collected"]} height={220} showLegend={false} colors={["#f59e0b"]} />
+          )}
+        </SectionCard>
+
+        {/* Fee structure breakdown */}
+        <SectionCard title="Collected vs outstanding by fee type">
+          {feeBar.length === 0 ? (
+            <EmptyList message="No fee structure data." />
+          ) : (
+            <BarChartComponent data={feeBar} xKey="name" yKeys={["Collected", "Outstanding"]} height={Math.max(200, feeBar.length * 52)} colors={["#16a34a", "#f59e0b"]} />
+          )}
+        </SectionCard>
+
+        {/* Recent payments */}
+        <SectionCard title="Recent payments" action={<Link to="/accountant/invoices" className="text-sm font-medium text-amber-600 hover:underline dark:text-amber-400">View all</Link>}>
+          {data.recentPayments.length === 0 ? (
+            <EmptyList message="No payments recorded yet." />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.recentPayments.slice(0, 6).map((p: any) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-medium text-sm text-slate-800 dark:text-slate-200">
+                      {p.invoice?.student?.user ? `${p.invoice.student.user.firstName} ${p.invoice.student.user.lastName}` : "Student"}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {p.invoice?.feeStructure?.name ?? "Payment"} · {p.method.replace(/_/g, " ")}
+                    </p>
+                    <time className="text-xs text-slate-400" dateTime={p.paidAt}>{new Date(p.paidAt).toLocaleString()}</time>
+                  </div>
+                  <span className="font-semibold text-sm text-emerald-700 dark:text-emerald-400">{fmt(p.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+
+        {/* Refunds & receipts */}
+        <SectionCard title="Recent receipts & refunds">
+          <div className="mb-4 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 dark:border-rose-800 dark:bg-rose-900/20">
+            <span className="text-sm font-medium text-rose-900 dark:text-rose-200">Pending refunds</span>
+            <div className="flex items-center gap-3">
+              <span className="text-xl font-bold text-rose-900 dark:text-rose-200">{data.pendingRefunds}</span>
+              <Link to="/accountant/refunds" className="rounded-lg bg-rose-600 px-3 py-1 text-xs font-medium text-white hover:bg-rose-700">Review</Link>
+            </div>
+          </div>
+          {data.recentReceipts.length === 0 ? (
+            <EmptyList message="No receipts issued yet." />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.recentReceipts.slice(0, 5).map((r: any) => (
+                <li key={r.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-medium text-sm text-slate-800 dark:text-slate-200">{r.receiptNumber}</p>
+                    <p className="text-xs text-slate-500">{r.student.user.firstName} {r.student.user.lastName} · {r.status}</p>
+                    <time className="text-xs text-slate-400" dateTime={r.receivedAt}>{new Date(r.receivedAt).toLocaleString()}</time>
+                  </div>
+                  <span className="font-semibold text-sm text-slate-700 dark:text-slate-200">{fmt(r.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
       </div>
-      <Card>
-        <CardHeader><CardTitle>Invoice status</CardTitle></CardHeader>
-        <CardContent className="grid grid-cols-2 gap-3 text-center sm:grid-cols-5">
-          <div><p className="text-2xl font-semibold">{data.invoices.total}</p><p className="text-xs text-muted-foreground">All invoices</p></div>
-          <div><p className="text-2xl font-semibold">{data.invoices.pending}</p><p className="text-xs text-muted-foreground">Open</p></div>
-          <div><p className="text-2xl font-semibold">{data.invoices.partial}</p><p className="text-xs text-muted-foreground">Partial</p></div>
-          <div><p className="text-2xl font-semibold">{data.invoices.paid}</p><p className="text-xs text-muted-foreground">Paid</p></div>
-          <div><p className="text-2xl font-semibold">{data.invoices.overdue}</p><p className="text-xs text-muted-foreground">Overdue</p></div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardTitle>Refund requests</CardTitle></CardHeader>
-        <CardContent className="flex items-center justify-between gap-4"><div><p className="text-2xl font-semibold">{data.pendingRefunds}</p><p className="text-sm text-muted-foreground">Awaiting approval or processing</p></div><Button variant="outline" asChild><Link to="/accountant/refunds"><Award className="mr-2 h-4 w-4" />Review refunds</Link></Button></CardContent>
-      </Card>
+
+      {/* Quick actions */}
+      <div>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Quick actions</h2>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            { label: "Fee structures", href: "/accountant/fee-structures", icon: DollarSign, color: "bg-amber-50 text-amber-700" },
+            { label: "Invoices", href: "/accountant/invoices", icon: FileText, color: "bg-sky-50 text-sky-700" },
+            { label: "Refunds", href: "/accountant/refunds", icon: Receipt, color: "bg-rose-50 text-rose-700" },
+            { label: "Reports", href: "/accountant/reports", icon: TrendingUp, color: "bg-emerald-50 text-emerald-700" },
+          ].map(({ label, href, icon: Icon, color }) => (
+            <Link key={href} to={href} className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white p-4 transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700/60 dark:bg-slate-900">
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${color}`}><Icon className="h-5 w-5" /></span>
+              <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">{label}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

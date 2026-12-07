@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Award, BookOpen, Calendar, ClipboardList, GraduationCap, RefreshCw, Users } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard, type StatCardProps } from "@/components/charts/Charts";
-import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/Feedback";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Award, BookOpen, Calendar, ClipboardList, GraduationCap, Users } from "lucide-react";
 import { reportsApi } from "@/services/api";
+import { LoadingState, ErrorState } from "@/components/feedback/Feedback";
+import {
+  DashboardHero, MetricCard, SectionCard, StatRow, ProgressBar, EmptyList,
+} from "@/components/dashboard/DashboardShell";
+import { BarChartComponent } from "@/components/charts/Charts";
 
 export function AcademicDirectorDashboard() {
   const { data, isLoading, error, refetch, isFetching } = useQuery({
@@ -15,76 +15,130 @@ export function AcademicDirectorDashboard() {
     staleTime: 60_000,
   });
 
-  if (isLoading) return <LoadingState message="Loading academic dashboard..." />;
+  if (isLoading) return <LoadingState message="Loading academic dashboard…" />;
   if (error || !data) return <ErrorState message="Could not load school academic metrics." onRetry={() => void refetch()} />;
 
-  const stats: StatCardProps[] = [
-    { title: "Active students", value: data.counts.activeStudents, icon: <GraduationCap className="h-6 w-6" />, color: "green" },
-    { title: "Teachers", value: data.counts.teachers, icon: <Users className="h-6 w-6" />, color: "blue" },
-    { title: "Classes", value: data.counts.classes, icon: <ClipboardList className="h-6 w-6" />, color: "amber" },
-    { title: "Subjects", value: data.counts.subjects, icon: <BookOpen className="h-6 w-6" />, color: "violet" },
-  ];
   const markStatuses = Object.entries(data.marks.byStatus);
-  const promotionTotal = data.promotionReadiness.reduce((sum, item) => sum + item.count, 0);
+  const promotionTotal = data.promotionReadiness.reduce((s, i) => s + i.count, 0);
+  const coveragePct = data.marks.total > 0 ? Math.round((data.marks.submitted / data.marks.total) * 100) : 0;
+
+  const classChartData = data.classAverages
+    .filter((c) => c.average !== null)
+    .slice(0, 10)
+    .map((c) => ({ name: c.className ?? "—", Average: c.average ?? 0 }));
+
+  const subjectChartData = data.subjectAverages
+    .slice(0, 10)
+    .map((s) => ({ name: s.subjectName, Average: s.average }));
+
+  const promotionChart = data.promotionReadiness
+    .filter((p) => p.count > 0)
+    .map((p) => ({ name: p.status.replace(/_/g, " "), count: p.count }));
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Academic Director Dashboard"
-        description={`${data.school.name} · ${data.academicYear?.name ?? "No active academic year"} · ${data.semester?.name ?? "No active semester"}`}
-        action={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}><RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />Refresh</Button>}
+    <div className="space-y-6 pb-8">
+      <DashboardHero
+        greeting="Academic Director"
+        name={data.school.name}
+        subtitle={[data.academicYear?.name, data.semester?.name].filter(Boolean).join(" · ")}
+        accentColor="from-indigo-700"
+        onRefresh={() => void refetch()}
+        isRefreshing={isFetching}
+        icon={<GraduationCap className="h-6 w-6 text-white" />}
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map((stat) => <StatCard key={stat.title} {...stat} />)}</div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Button variant="outline" asChild className="h-20 justify-start">
-          <Link to="/academic-director/grading-policies"><Award className="mr-3 h-6 w-6 text-primary" /><span><span className="block font-medium">Grading policies</span><span className="text-sm text-muted-foreground">Review policy versions</span></span></Link>
-        </Button>
-        <Button variant="outline" asChild className="h-20 justify-start">
-          <Link to="/academic-director/promotion-policies"><GraduationCap className="mr-3 h-6 w-6 text-primary" /><span><span className="block font-medium">Promotion policies</span><span className="text-sm text-muted-foreground">Review promotion rules</span></span></Link>
-        </Button>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard title="Active students" value={data.counts.activeStudents} icon={<GraduationCap className="h-5 w-5" />} color="emerald" />
+        <MetricCard title="Teachers" value={data.counts.teachers} icon={<Users className="h-5 w-5" />} color="sky" />
+        <MetricCard title="Classes" value={data.counts.classes} subtitle={`${data.counts.classSubjects} class-subjects`} icon={<ClipboardList className="h-5 w-5" />} color="violet" />
+        <MetricCard title="Subjects" value={data.counts.subjects} icon={<BookOpen className="h-5 w-5" />} color="amber" />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Marks and results</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
-              <div><p className="text-2xl font-semibold">{data.marks.total}</p><p className="text-xs text-muted-foreground">Marks recorded</p></div>
-              <div><p className="text-2xl font-semibold">{data.marks.submitted}</p><p className="text-xs text-muted-foreground">Submitted / finalized</p></div>
-              <div><p className="text-2xl font-semibold">{data.marks.pendingReview}</p><p className="text-xs text-muted-foreground">Awaiting review</p></div>
-              <div><p className="text-2xl font-semibold">{data.results.finalizedSemesterCount}</p><p className="text-xs text-muted-foreground">Finalized semester results</p></div>
+
+      {/* Marks overview */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard title="Total marks" value={data.marks.total} subtitle="Recorded this year" icon={<Award className="h-5 w-5" />} color="indigo" />
+        <MetricCard title="Submitted" value={data.marks.submitted} subtitle="Finalized" icon={<Award className="h-5 w-5" />} color="emerald" />
+        <MetricCard title="Pending review" value={data.marks.pendingReview} subtitle="Awaiting approval" icon={<ClipboardList className="h-5 w-5" />} color={data.marks.pendingReview > 0 ? "amber" : "emerald"} />
+        <MetricCard title="Finalized results" value={data.results.finalizedSemesterCount} subtitle="Semester results" icon={<GraduationCap className="h-5 w-5" />} color="cyan" />
+      </div>
+
+      {/* Submission coverage */}
+      <SectionCard title="Mark submission coverage" description={`${data.marks.submitted} of ${data.marks.total} marks finalized`}>
+        <ProgressBar value={coveragePct} color="indigo" label={`${coveragePct}% coverage`} />
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {markStatuses.slice(0, 4).map(([status, count]) => (
+            <div key={status} className="rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800/60">
+              <p className="text-xl font-bold text-slate-900 dark:text-slate-100">{count as number}</p>
+              <p className="text-xs text-slate-500">{status.replace(/_/g, " ")}</p>
             </div>
-            {markStatuses.length ? <ul className="divide-y">{markStatuses.map(([status, count]) => <li key={status} className="flex justify-between py-2 text-sm"><span>{status.replaceAll("_", " ")}</span><span className="font-medium">{count}</span></li>)}</ul> : <EmptyState title="No marks recorded" description="Mark status metrics will appear when teachers enter marks." illustration="document" />}
-            <p className="text-sm text-muted-foreground">Semester average: {data.results.averageSemesterScore === null ? "—" : `${data.results.averageSemesterScore.toFixed(1)}%`} · Incomplete results: {data.results.incompleteSemesterCount} semester / {data.results.incompleteAnnualCount} annual · At-risk: {data.results.atRiskSemesterCount} semester / {data.results.atRiskAnnualCount} annual</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Promotion readiness</CardTitle></CardHeader>
-          <CardContent>
-            {promotionTotal ? <ul className="divide-y">{data.promotionReadiness.map((item) => <li key={item.status} className="flex justify-between py-2 text-sm"><span>{item.status.replaceAll("_", " ")}</span><span className="font-medium">{item.count}</span></li>)}</ul> : <EmptyState title="No promotion records" description="Promotion decisions for this academic year will appear here." illustration="inbox" />}
-          </CardContent>
-        </Card>
+          ))}
+        </div>
+      </SectionCard>
+
+      <div className="grid gap-6 xl:grid-cols-2">
+        {/* Class averages */}
+        <SectionCard title="Class averages" description="Published and approved results">
+          {classChartData.length === 0 ? (
+            <EmptyList message="No finalized class results." />
+          ) : (
+            <BarChartComponent data={classChartData} xKey="name" yKeys={["Average"]} height={Math.max(200, classChartData.length * 44)} showLegend={false} colors={["#6366f1"]} />
+          )}
+        </SectionCard>
+
+        {/* Subject averages */}
+        <SectionCard title="Subject averages" description="Published and approved results">
+          {subjectChartData.length === 0 ? (
+            <EmptyList message="No finalized subject results." />
+          ) : (
+            <BarChartComponent data={subjectChartData} xKey="name" yKeys={["Average"]} height={Math.max(200, subjectChartData.length * 44)} showLegend={false} colors={["#0ea5e9"]} />
+          )}
+        </SectionCard>
+
+        {/* Promotion readiness */}
+        <SectionCard title="Promotion readiness">
+          {promotionChart.length === 0 ? (
+            <EmptyList message="No promotion records for this year." />
+          ) : (
+            <BarChartComponent data={promotionChart} xKey="name" yKeys={["count"]} labels={["Students"]} height={Math.max(200, promotionChart.length * 44)} showLegend={false} colors={["#16a34a"]} />
+          )}
+        </SectionCard>
+
+        {/* Upcoming exams */}
+        <SectionCard title="Upcoming examinations" action={<Link to="/academic-director/grading-policies" className="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">Policies</Link>}>
+          {data.upcomingExams.length === 0 ? (
+            <EmptyList message="No upcoming published exams." />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.upcomingExams.slice(0, 6).map((exam) => (
+                <li key={exam.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-medium text-sm text-slate-800 dark:text-slate-200">{exam.examination.name} · {exam.subject.name}</p>
+                    <p className="text-xs text-slate-500">{exam.classSubject.class.name}{exam.room ? ` · Room ${exam.room}` : ""}</p>
+                  </div>
+                  <time className="text-xs text-slate-400 shrink-0" dateTime={exam.date}>{new Date(exam.date).toLocaleDateString()}</time>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Class averages</CardTitle></CardHeader>
-          <CardContent>
-            {data.classAverages.length ? <ul className="divide-y">{data.classAverages.map((item, index) => <li key={item.classId ?? `missing-class-${index}`} className="flex justify-between gap-3 py-2 text-sm"><span>{item.className ?? "Class record unavailable"} <span className="text-muted-foreground">({item.resultCount} results)</span></span><span className="font-medium">{item.average === null ? "—" : `${item.average.toFixed(1)}%`}</span></li>)}</ul> : <EmptyState title="No finalized class results" description="Class averages appear after results are approved or published." illustration="document" />}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Subject averages</CardTitle></CardHeader>
-          <CardContent>
-            {data.subjectAverages.length ? <ul className="divide-y">{data.subjectAverages.map((item) => <li key={item.subjectId} className="flex justify-between gap-3 py-2 text-sm"><span>{item.subjectName} <span className="text-muted-foreground">({item.resultCount} results)</span></span><span className="font-medium">{item.average.toFixed(1)}%</span></li>)}</ul> : <EmptyState title="No finalized subject results" description="Subject averages appear after results are approved or published." illustration="document" />}
-          </CardContent>
-        </Card>
-      </div>
-      <Card>
-        <CardHeader><CardTitle>Upcoming examinations</CardTitle></CardHeader>
-        <CardContent>
-          {data.upcomingExams.length ? <ul className="divide-y">{data.upcomingExams.map((exam) => <li key={exam.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-medium">{exam.examination.name} · {exam.subject.name}</p><p className="text-sm text-muted-foreground">{exam.classSubject.class.name}{exam.room ? ` · ${exam.room}` : ""}</p></div><time className="text-sm text-muted-foreground" dateTime={exam.date}>{new Date(exam.date).toLocaleDateString()}</time></li>)}</ul> : <EmptyState title="No upcoming published exams" description="Published examination schedules will appear here." illustration="calendar" />}
-        </CardContent>
-      </Card>
-      <p className="flex items-center gap-2 text-sm text-muted-foreground"><Calendar className="h-4 w-4" />Promotion records counted: {promotionTotal}. Data is limited to this school and the selected academic year.</p>
+
+      {/* Results summary */}
+      <SectionCard title="Results summary">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { label: "Semester average", value: data.results.averageSemesterScore === null ? "—" : `${data.results.averageSemesterScore.toFixed(1)}%` },
+            { label: "Incomplete semester", value: data.results.incompleteSemesterCount },
+            { label: "Incomplete annual", value: data.results.incompleteAnnualCount },
+            { label: "At-risk students", value: data.results.atRiskSemesterCount + data.results.atRiskAnnualCount },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800/60">
+              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100">{item.value}</p>
+              <p className="mt-1 text-xs text-slate-500">{item.label}</p>
+            </div>
+          ))}
+        </div>
+      </SectionCard>
     </div>
   );
 }

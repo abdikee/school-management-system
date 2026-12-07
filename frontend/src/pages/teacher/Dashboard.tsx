@@ -1,16 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Award, Bell, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileText, RefreshCw, Users } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard, type StatCardProps } from "@/components/charts/Charts";
-import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/feedback/Feedback";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Award, Bell, BookOpen, CalendarDays, ClipboardCheck,
+  ClipboardList, FileText, RefreshCw, Users,
+} from "lucide-react";
 import { reportsApi } from "@/services/api";
+import { useAuthStore } from "@/context/AuthContext";
+import { LoadingState, ErrorState, StatusBadge } from "@/components/feedback/Feedback";
+import {
+  DashboardHero, MetricCard, SectionCard, ProgressBar, EmptyList, QuickActionGrid,
+} from "@/components/dashboard/DashboardShell";
+import { PieChartComponent } from "@/components/charts/Charts";
 
-const formatDate = (value: string) => new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "Africa/Addis_Ababa" });
+const fmtDate = (v: string) =>
+  new Date(v).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "Africa/Addis_Ababa" });
+const fmtTime = (v: string) =>
+  new Date(v).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Addis_Ababa" });
 
 export function TeacherDashboard() {
+  const firstName = useAuthStore((s) => s.user?.firstName);
   const dashboard = useQuery({
     queryKey: ["reports", "dashboard", "teacher"],
     queryFn: () => reportsApi.getTeacherDashboard(),
@@ -18,130 +26,178 @@ export function TeacherDashboard() {
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
   });
 
-  if (dashboard.isLoading) return <LoadingState message="Loading your teaching dashboard..." />;
-  if (dashboard.error || !dashboard.data) {
-    return <ErrorState message="Could not load your assigned classes and teaching activity" onRetry={() => void dashboard.refetch()} />;
-  }
+  if (dashboard.isLoading) return <LoadingState message="Loading your teaching dashboard…" />;
+  if (dashboard.error || !dashboard.data)
+    return <ErrorState message="Could not load your assigned classes." onRetry={() => void dashboard.refetch()} />;
 
   const data = dashboard.data;
-  const stats: StatCardProps[] = [
-    { title: "Assigned students", value: data.counts?.students ?? 0, icon: <Users className="h-6 w-6" />, color: "green" },
-    { title: "Classes", value: data.counts?.classes ?? 0, icon: <ClipboardList className="h-6 w-6" />, color: "blue" },
-    { title: "Subjects", value: data.counts?.subjects ?? 0, icon: <BookOpen className="h-6 w-6" />, color: "violet" },
-    { title: "Pending marks", value: data.counts?.pendingMarks ?? 0, icon: <Award className="h-6 w-6" />, color: "amber" },
-    { title: "Attendance sessions today", value: data.counts?.todayAttendanceSessions ?? 0, icon: <ClipboardCheck className="h-6 w-6" />, color: "cyan" },
-    { title: "Attendance rate · 30 days", value: data.attendance?.records ? `${data.attendance.rate ?? 0}%` : "—", icon: <CalendarDays className="h-6 w-6" />, color: "pink" },
-  ];
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const attendanceRate = data.attendance?.rate ?? 0;
+  const coverageRate = data.progress?.coverageRate ?? 0;
+
+  // Pie data for subject distribution
+  const subjectPie = (data.classSubjects ?? []).reduce<Record<string, number>>((acc, cs) => {
+    acc[cs.subject.name] = (acc[cs.subject.name] ?? 0) + 1;
+    return acc;
+  }, {});
+  const pieData = Object.entries(subjectPie).map(([name, value]) => ({ name, value }));
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Teacher Dashboard"
-        description="Your assigned classes, timetable, attendance, assessment work, and student progress"
-        action={<div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild>
-            <Link to="/teacher/communication"><Bell className="mr-2 h-4 w-4" />Inbox{data.unreadNotifications ? ` (${data.unreadNotifications})` : ""}</Link>
-          </Button>
-          <Button variant="outline" onClick={() => void dashboard.refetch()} disabled={dashboard.isFetching}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${dashboard.isFetching ? "animate-spin" : ""}`} />Refresh
-          </Button>
-        </div>}
+    <div className="space-y-6 pb-8">
+      <DashboardHero
+        greeting={greeting}
+        name={firstName ?? "Teacher"}
+        subtitle="Your classes, attendance, and student progress"
+        accentColor="from-sky-600"
+        onRefresh={() => void dashboard.refetch()}
+        isRefreshing={dashboard.isFetching}
+        icon={<BookOpen className="h-6 w-6 text-white" />}
+        action={
+          <Link
+            to="/teacher/communication"
+            className="flex items-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3 py-1.5 text-sm font-medium text-white hover:bg-white/20"
+          >
+            <Bell className="h-4 w-4" />
+            Inbox
+            {!!data.unreadNotifications && (
+              <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-xs font-bold">
+                {data.unreadNotifications}
+              </span>
+            )}
+          </Link>
+        }
       />
 
+      {/* Metrics */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {stats.map((stat) => <StatCard key={stat.title} {...stat} />)}
+        <MetricCard title="Assigned students" value={data.counts?.students ?? 0} subtitle="Across all classes" icon={<Users className="h-5 w-5" />} color="emerald" />
+        <MetricCard title="Classes" value={data.counts?.classes ?? 0} subtitle={`${data.counts?.subjects ?? 0} subjects`} icon={<ClipboardList className="h-5 w-5" />} color="sky" />
+        <MetricCard title="Pending marks" value={data.counts?.pendingMarks ?? 0} subtitle="Need submission or review" icon={<Award className="h-5 w-5" />} color={data.counts?.pendingMarks ? "amber" : "emerald"} />
+        <MetricCard title="Sessions today" value={data.counts?.todayAttendanceSessions ?? 0} subtitle="Attendance sessions" icon={<ClipboardCheck className="h-5 w-5" />} color="cyan" />
+        <MetricCard title="Attendance rate" value={data.attendance?.records ? `${attendanceRate}%` : "—"} subtitle="Last 30 days" icon={<CalendarDays className="h-5 w-5" />} color="violet" />
+        <MetricCard title="Mark coverage" value={`${coverageRate}%`} subtitle={`${data.progress?.studentsWithPublishedMarks ?? 0} of ${data.progress?.students ?? 0} students`} icon={<FileText className="h-5 w-5" />} color="indigo" />
+      </div>
+
+      {/* Progress bar row */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SectionCard title="Attendance rate · 30 days">
+          <ProgressBar value={attendanceRate} color="sky" label={`${attendanceRate}% attendance`} />
+        </SectionCard>
+        <SectionCard title="Mark coverage">
+          <ProgressBar value={coverageRate} color="violet" label={`${coverageRate}% of students have published marks`} />
+        </SectionCard>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Today’s timetable</CardTitle></CardHeader>
-          <CardContent>
-            {data.todayTimetable?.length ? (
-              <ul className="divide-y">
-                {data.todayTimetable.map((entry) => (
-                  <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                    <div><p className="font-medium"><time dateTime={entry.startTime}>{entry.startTime}</time>–<time dateTime={entry.endTime}>{entry.endTime}</time> · {entry.subject.name}</p><p className="text-sm text-muted-foreground">{entry.class.name}{entry.room ? ` · Room ${entry.room}` : ""}</p></div>
-                    <Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/classes">Class details</Link></Button>
-                  </li>
-                ))}
-              </ul>
-            ) : <EmptyState title="No timetable entries for today" description="Your assigned timetable will appear here when it is configured." illustration="calendar" />}
-          </CardContent>
-        </Card>
+        {/* Today's timetable */}
+        <SectionCard title="Today's timetable" action={<Link to="/teacher/classes" className="text-sm font-medium text-sky-600 hover:underline dark:text-sky-400">Class details</Link>}>
+          {data.todayTimetable?.length ? (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.todayTimetable.map((entry) => (
+                <li key={entry.id} className="flex items-center justify-between gap-3 py-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 text-xs font-bold dark:bg-sky-900/30 dark:text-sky-300">
+                      {entry.subject.name.slice(0, 2).toUpperCase()}
+                    </div>
+                    <div>
+                      <p className="font-medium text-slate-800 dark:text-slate-200">{entry.subject.name}</p>
+                      <p className="text-xs text-slate-500">{entry.class.name}{entry.room ? ` · Room ${entry.room}` : ""}</p>
+                    </div>
+                  </div>
+                  <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {entry.startTime}–{entry.endTime}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : <EmptyList message="No timetable entries for today." />}
+        </SectionCard>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Attendance sessions</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/attendance">Manage attendance</Link></Button></CardHeader>
-          <CardContent>
-            {data.todaySessions?.length ? (
-              <ul className="divide-y">
-                {data.todaySessions.map((session) => (
-                  <li key={session.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div><p className="font-medium">{session.class.name}{session.subject ? ` · ${session.subject.name}` : ""}</p><p className="text-sm text-muted-foreground">{new Date(session.startTime).toLocaleTimeString(undefined, { timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit" })}–{new Date(session.endTime).toLocaleTimeString(undefined, { timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit" })} · {session.status === "OPEN" ? "Open for attendance" : session.status.toLowerCase()}</p></div>
-                    <StatusBadge status={session.status === "OPEN" ? "active" : session.status === "CLOSED" ? "inactive" : "warning"} label={session.status} />
-                  </li>
-                ))}
-              </ul>
-            ) : <EmptyState title="No sessions scheduled today" description="Attendance sessions assigned to you will appear here." illustration="calendar" />}
-          </CardContent>
-        </Card>
+        {/* Attendance sessions */}
+        <SectionCard title="Attendance sessions" action={<Link to="/teacher/attendance" className="text-sm font-medium text-sky-600 hover:underline dark:text-sky-400">Manage</Link>}>
+          {data.todaySessions?.length ? (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.todaySessions.map((session) => (
+                <li key={session.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-medium text-slate-800 dark:text-slate-200">{session.class.name}{session.subject ? ` · ${session.subject.name}` : ""}</p>
+                    <p className="text-xs text-slate-500">{fmtTime(session.startTime)}–{fmtTime(session.endTime)}</p>
+                  </div>
+                  <StatusBadge status={session.status === "OPEN" ? "active" : session.status === "CLOSED" ? "inactive" : "warning"} label={session.status} />
+                </li>
+              ))}
+            </ul>
+          ) : <EmptyList message="No sessions scheduled today." />}
+        </SectionCard>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Assigned classes and subjects</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/classes">Open classes</Link></Button></CardHeader>
-          <CardContent>
-            {data.classSubjects?.length || data.assignedClasses?.length || data.assignedSubjects?.length ? (
-              <div className="space-y-3">
-                {data.classSubjects?.map((assignment) => <div key={assignment.id} className="flex items-center justify-between rounded-md border p-3"><div><p className="font-medium">{assignment.class.name} · {assignment.subject.name}</p><p className="text-sm text-muted-foreground">{assignment.class.gradeLevel.name}{assignment.subject.code ? ` · ${assignment.subject.code}` : ""}</p></div></div>)}
-                {data.assignedClasses?.filter((assignedClass) => !data.classSubjects?.some((assignment) => assignment.class.id === assignedClass.id)).map((assignedClass) => <div key={assignedClass.id} className="rounded-md border p-3"><p className="font-medium">{assignedClass.name}</p><p className="text-sm text-muted-foreground">{assignedClass.gradeLevel.name} · Homeroom</p></div>)}
-                {data.assignedSubjects?.filter((subject) => !data.classSubjects?.some((assignment) => assignment.subject.id === subject.id)).map((subject) => <div key={subject.id} className="rounded-md border p-3"><p className="font-medium">{subject.name}</p><p className="text-sm text-muted-foreground">{subject.code || "Assigned subject"}</p></div>)}
-              </div>
-            ) : <EmptyState title="No classes assigned" description="Your class and subject assignments will appear after they are approved and published." illustration="users" />}
-          </CardContent>
-        </Card>
+        {/* Subject distribution pie */}
+        <SectionCard title="Subject distribution" description="Classes per subject">
+          {pieData.length > 0 ? (
+            <PieChartComponent data={pieData} height={220} innerRadius={50} outerRadius={90} />
+          ) : (
+            <EmptyList message="No class-subject assignments yet." />
+          )}
+        </SectionCard>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Upcoming assessments</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/assessments">View assessments</Link></Button></CardHeader>
-          <CardContent>
-            {data.upcomingAssessments?.length ? <ul className="divide-y">{data.upcomingAssessments.map((assessment) => <li key={assessment.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{assessment.name}</p><p className="text-sm text-muted-foreground">{assessment.type.name} · {assessment.classSubject.class.name} · {assessment.classSubject.subject.name} · Max {assessment.maxScore}</p><span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${assessment.isPublished ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200" : "bg-muted text-muted-foreground"}`}>{assessment.isPublished ? "Published" : "Draft"}</span></div><time className="text-sm text-muted-foreground" dateTime={assessment.date}>{formatDate(assessment.date)}</time></li>)}</ul> : <EmptyState title="No upcoming assessments" description="Assessments you create for assigned classes will appear here." illustration="document" />}
-          </CardContent>
-        </Card>
+        {/* Upcoming assessments */}
+        <SectionCard title="Upcoming assessments" action={<Link to="/teacher/assessments" className="text-sm font-medium text-sky-600 hover:underline dark:text-sky-400">View all</Link>}>
+          {data.upcomingAssessments?.length ? (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.upcomingAssessments.slice(0, 5).map((assessment) => (
+                <li key={assessment.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-medium text-slate-800 dark:text-slate-200">{assessment.name}</p>
+                    <p className="text-xs text-slate-500">{assessment.classSubject.class.name} · {assessment.classSubject.subject.name} · Max {assessment.maxScore}</p>
+                  </div>
+                  <div className="text-right">
+                    <time className="text-xs text-slate-500" dateTime={assessment.date}>{fmtDate(assessment.date)}</time>
+                    <span className={`mt-1 block rounded-full px-2 py-0.5 text-[10px] font-medium ${assessment.isPublished ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-slate-100 text-slate-500 dark:bg-slate-800"}`}>
+                      {assessment.isPublished ? "Published" : "Draft"}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : <EmptyList message="No upcoming assessments." />}
+        </SectionCard>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Assignments due soon</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/assignments">Open assignments</Link></Button></CardHeader>
-          <CardContent>
-            {data.upcomingAssignments?.length ? <ul className="divide-y">{data.upcomingAssignments.map((assignment) => <li key={assignment.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{assignment.title}</p><p className="text-sm text-muted-foreground">{assignment.classSubject.class.name} · {assignment.classSubject.subject.name} · {assignment._count.submissions} submissions</p><p className="text-xs text-muted-foreground">{assignment.status === "DRAFT" ? "Draft · not visible to students" : "Published to students"}</p></div><time className="text-sm text-muted-foreground" dateTime={assignment.dueAt}>{formatDate(assignment.dueAt)}</time></li>)}</ul> : <EmptyState title="No upcoming assignments" description="Assignments you create for assigned subjects will appear here." illustration="document" />}
-          </CardContent>
-        </Card>
+        {/* Upcoming exams */}
+        <SectionCard title="Upcoming examinations" action={<Link to="/teacher/assessments" className="text-sm font-medium text-sky-600 hover:underline dark:text-sky-400">View all</Link>}>
+          {data.upcomingExaminations?.length ? (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.upcomingExaminations.slice(0, 5).map((exam) => (
+                <li key={exam.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-medium text-slate-800 dark:text-slate-200">{exam.examination.name} · {exam.subject.name}</p>
+                    <p className="text-xs text-slate-500">{exam.classSubject.class.name}{exam.room ? ` · Room ${exam.room}` : ""}</p>
+                  </div>
+                  <time className="text-xs text-slate-500" dateTime={exam.date}>{fmtDate(exam.date)}</time>
+                </li>
+              ))}
+            </ul>
+          ) : <EmptyList message="No upcoming examinations." />}
+        </SectionCard>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Upcoming examinations</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/assessments">View assessments</Link></Button></CardHeader>
-          <CardContent>
-            {data.upcomingExaminations?.length ? <ul className="divide-y">{data.upcomingExaminations.map((exam) => <li key={exam.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="font-medium">{exam.examination.name} · {exam.subject.name}</p><p className="text-sm text-muted-foreground">{exam.classSubject.class.name}{exam.room ? ` · Room ${exam.room}` : ""} · <time dateTime={exam.startTime}>{exam.startTime}</time>–<time dateTime={exam.endTime}>{exam.endTime}</time></p></div><time className="text-sm text-muted-foreground" dateTime={exam.date}>{formatDate(exam.date)}</time></li>)}</ul> : <EmptyState title="No upcoming examinations" description="Published examination schedules for your subjects will appear here." illustration="calendar" />}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2"><CardTitle>Student progress</CardTitle><Button variant="link" asChild className="h-auto p-0"><Link to="/teacher/progress">View progress</Link></Button></CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap items-baseline gap-2"><span className="text-3xl font-bold">{data.progress?.studentsWithPublishedMarks ?? 0}</span><span className="text-muted-foreground">of {data.progress?.students ?? data.counts?.students ?? 0} assigned students have published marks</span></div>
-            <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Published mark coverage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={data.progress?.coverageRate ?? 0}><div className="h-full bg-primary transition-all" style={{ width: `${data.progress?.coverageRate ?? 0}%` }} /></div>
-            <p className="mt-2 text-sm text-muted-foreground">Coverage {data.progress?.coverageRate ?? 0}% · {data.counts?.pendingMarks ?? 0} marks still need submission or review.</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><CardTitle>Quick actions</CardTitle></CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
-            <Button variant="outline" asChild><Link to="/teacher/attendance"><ClipboardCheck className="mr-2 h-4 w-4" />Record attendance</Link></Button>
-            <Button variant="outline" asChild><Link to="/teacher/marks"><Award className="mr-2 h-4 w-4" />Enter marks</Link></Button>
-            <Button variant="outline" asChild><Link to="/teacher/assignments"><FileText className="mr-2 h-4 w-4" />Manage assignments</Link></Button>
-            <Button variant="outline" asChild><Link to="/teacher/reports"><CalendarDays className="mr-2 h-4 w-4" />View reports</Link></Button>
-          </CardContent>
-        </Card>
+        {/* Quick actions */}
+        <SectionCard title="Quick actions">
+          <QuickActionGrid
+            actions={[
+              { label: "Record attendance", description: "Open sessions", href: "/teacher/attendance", icon: <ClipboardCheck className="h-5 w-5" />, color: "emerald" },
+              { label: "Enter marks", description: "Submit or review", href: "/teacher/marks", icon: <Award className="h-5 w-5" />, color: "amber" },
+              { label: "Assignments", description: "Manage assignments", href: "/teacher/assignments", icon: <FileText className="h-5 w-5" />, color: "sky" },
+              { label: "Reports", description: "View class reports", href: "/teacher/reports", icon: <CalendarDays className="h-5 w-5" />, color: "violet" },
+            ]}
+          />
+        </SectionCard>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground" aria-live="polite"><span>Access is limited to classes and subjects assigned to your teacher profile.</span><span>{dashboard.isFetching ? "Updating live data…" : "Live refresh every 15 seconds"} · Last updated {data.checkedAt ? new Date(data.checkedAt).toLocaleString(undefined, { timeZone: "Africa/Addis_Ababa" }) : "—"}</span></div>
+
+      <p className="text-center text-xs text-slate-400 dark:text-slate-500">
+        {dashboard.isFetching ? "Updating live data…" : "Live refresh every 15 s"} · Last updated{" "}
+        {data.checkedAt ? new Date(data.checkedAt).toLocaleTimeString(undefined, { timeZone: "Africa/Addis_Ababa" }) : "—"}
+      </p>
     </div>
   );
 }
