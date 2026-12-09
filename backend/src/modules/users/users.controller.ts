@@ -7,13 +7,15 @@ import {
   Body,
   Param,
   Query,
+  Res,
   BadRequestException,
   ForbiddenException,
   UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import { Response } from 'express';
 
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -38,25 +40,40 @@ export class UsersController {
 
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.PRINCIPAL, UserRole.ACADEMIC_DIRECTOR, UserRole.REGISTRAR, UserRole.HR_OFFICER, UserRole.DEPARTMENT_HEAD)
-  @ApiOperation({ summary: 'Get all users with pagination' })
+  @ApiOperation({ summary: 'Get all users with pagination and advanced filters' })
   @ApiQuery({ name: 'skip', required: false, type: Number })
   @ApiQuery({ name: 'take', required: false, type: Number })
   @ApiQuery({ name: 'role', required: false, enum: UserRole })
   @ApiQuery({ name: 'status', required: false, enum: UserStatus })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({ name: 'createdAtFrom', required: false, type: String, description: 'ISO date string' })
+  @ApiQuery({ name: 'createdAtTo', required: false, type: String, description: 'ISO date string' })
+  @ApiQuery({ name: 'lastLoginAtFrom', required: false, type: String, description: 'ISO date string' })
+  @ApiQuery({ name: 'lastLoginAtTo', required: false, type: String, description: 'ISO date string' })
+  @ApiQuery({ name: 'hasProfile', required: false, enum: ['student', 'teacher', 'parent', 'none'] })
   async findAll(
     @Query('skip') skip?: number,
     @Query('take') take?: number,
     @Query('role') role?: UserRole,
     @Query('status') status?: UserStatus,
+    @Query('search') search?: string,
+    @Query('createdAtFrom') createdAtFrom?: string,
+    @Query('createdAtTo') createdAtTo?: string,
+    @Query('lastLoginAtFrom') lastLoginAtFrom?: string,
+    @Query('lastLoginAtTo') lastLoginAtTo?: string,
+    @Query('hasProfile') hasProfile?: 'student' | 'teacher' | 'parent' | 'none',
   ) {
-    const where: Prisma.UserWhereInput = {};
-    if (role) where.role = role;
-    if (status) where.status = status;
-
     return this.usersService.findAll({
       skip: skip ? Number(skip) : 0,
       take: take ? Number(take) : 10,
-      where,
+      role,
+      status,
+      search,
+      createdAtFrom: createdAtFrom ? new Date(createdAtFrom) : undefined,
+      createdAtTo: createdAtTo ? new Date(createdAtTo) : undefined,
+      lastLoginAtFrom: lastLoginAtFrom ? new Date(lastLoginAtFrom) : undefined,
+      lastLoginAtTo: lastLoginAtTo ? new Date(lastLoginAtTo) : undefined,
+      hasProfile,
     });
   }
 
@@ -99,6 +116,52 @@ export class UsersController {
       dateTo: to,
       actor: actor?.trim(),
     });
+  }
+
+  @Get('export')
+  @Roles(UserRole.SUPER_ADMIN)
+  @Permissions('user.manage')
+  @ApiOperation({ summary: 'Export users to CSV with applied filters' })
+  @ApiQuery({ name: 'role', required: false, enum: UserRole })
+  @ApiQuery({ name: 'status', required: false, enum: UserStatus })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiResponse({ status: 200, description: 'CSV file download', content: { 'text/csv': { schema: { type: 'string' } } } })
+  async exportUsers(
+    @Res() res: Response,
+    @Query('role') role?: UserRole,
+    @Query('status') status?: UserStatus,
+    @Query('search') search?: string,
+  ) {
+    const csv = await this.usersService.exportUsers({ role, status, search });
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="users-export-${new Date().toISOString().split('T')[0]}.csv"`);
+    return res.send(csv);
+  }
+
+  @Get('activity/export')
+  @Roles(UserRole.SUPER_ADMIN)
+  @Permissions('audit.read')
+  @ApiOperation({ summary: 'Export audit activity logs to CSV with applied filters' })
+  @ApiQuery({ name: 'dateFrom', required: false, type: String })
+  @ApiQuery({ name: 'dateTo', required: false, type: String })
+  @ApiQuery({ name: 'actor', required: false, type: String })
+  @ApiResponse({ status: 200, description: 'CSV file download', content: { 'text/csv': { schema: { type: 'string' } } } })
+  async exportActivity(
+    @Res() res: Response,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('actor') actor?: string,
+  ) {
+    const from = dateFrom ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) ? `${dateFrom}T00:00:00.000Z` : dateFrom) : undefined;
+    const to = dateTo ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateTo) ? `${dateTo}T23:59:59.999Z` : dateTo) : undefined;
+    if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime()))) {
+      throw new BadRequestException('dateFrom and dateTo must be valid dates');
+    }
+    if (from && to && from > to) throw new BadRequestException('dateFrom must be before dateTo');
+    const csv = await this.usersService.exportActivity({ dateFrom: from, dateTo: to, actor: actor?.trim() });
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="activity-export-${new Date().toISOString().split('T')[0]}.csv"`);
+    return res.send(csv);
   }
 
   @Get('permissions')
@@ -493,6 +556,54 @@ export class UsersController {
     }>,
   ) {
     return this.usersService.bulkCreateUsers(users);
+  }
+
+  @Post('bulk/status')
+  @Roles(UserRole.SUPER_ADMIN)
+  @Permissions('user.manage')
+  @ApiOperation({ summary: 'Bulk update user status (activate/deactivate/suspend)' })
+  async bulkUpdateStatus(
+    @CurrentUser('id') actorId: string,
+    @Body() body: { userIds: string[]; status: UserStatus },
+  ) {
+    if (!body.userIds || !Array.isArray(body.userIds) || !body.userIds.length) {
+      throw new BadRequestException('userIds array is required');
+    }
+    if (!Object.values(UserStatus).includes(body.status)) {
+      throw new BadRequestException('Invalid status');
+    }
+    return this.usersService.bulkUpdateStatus(actorId, body.userIds, body.status);
+  }
+
+  @Post('bulk/role')
+  @Roles(UserRole.SUPER_ADMIN)
+  @Permissions('user.manage')
+  @ApiOperation({ summary: 'Bulk assign role to users' })
+  async bulkAssignRole(
+    @CurrentUser('id') actorId: string,
+    @Body() body: { userIds: string[]; role: UserRole },
+  ) {
+    if (!body.userIds || !Array.isArray(body.userIds) || !body.userIds.length) {
+      throw new BadRequestException('userIds array is required');
+    }
+    if (!Object.values(UserRole).includes(body.role)) {
+      throw new BadRequestException('Invalid role');
+    }
+    return this.usersService.bulkAssignRole(actorId, body.userIds, body.role);
+  }
+
+  @Delete('bulk')
+  @Roles(UserRole.SUPER_ADMIN)
+  @Permissions('user.manage')
+  @ApiOperation({ summary: 'Bulk delete users' })
+  async bulkDelete(
+    @CurrentUser('id') actorId: string,
+    @Body() body: { userIds: string[] },
+  ) {
+    if (!body.userIds || !Array.isArray(body.userIds) || !body.userIds.length) {
+      throw new BadRequestException('userIds array is required');
+    }
+    return this.usersService.bulkDelete(actorId, body.userIds);
   }
 
   // ============================================

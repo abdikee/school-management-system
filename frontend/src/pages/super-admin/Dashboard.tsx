@@ -23,8 +23,9 @@ import { ErrorState, LoadingState } from "@/components/feedback/Feedback";
 import { Button } from "@/components/ui/button";
 import { healthApi, usersApi, reportsApi } from "@/services/api";
 import { useAuthStore } from "@/context/AuthContext";
-import type { DashboardOverview } from "@/types/api";
+import type { DashboardOverview, DashboardTrends } from "@/types/api";
 import { formatCurrency } from "@/lib/utils";
+import { TrendMetric } from "@/components/charts/TrendSparkline";
 
 export function SuperAdminDashboard() {
   const firstName = useAuthStore((state) => state.user?.firstName);
@@ -41,6 +42,14 @@ export function SuperAdminDashboard() {
   const health = useQuery({
     queryKey: ["super-admin-health"],
     queryFn: () => healthApi.check(),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+  // Fetch dashboard trends
+  const trends = useQuery<DashboardTrends>({
+    queryKey: ["super-admin-dashboard-trends"],
+    queryFn: () => reportsApi.getDashboardTrends({ days: 30 }),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
@@ -76,39 +85,41 @@ export function SuperAdminDashboard() {
     refetchInterval: 60_000,
   });
 
-  if (dashboard.isLoading || health.isLoading || activity.isLoading || userCounts.isLoading) {
+  if (dashboard.isLoading || health.isLoading || activity.isLoading || userCounts.isLoading || trends.isLoading) {
     return <LoadingState message="Loading system overview..." />;
   }
-  if (dashboard.error || !dashboard.data || health.error || activity.error || userCounts.error) {
-    return <ErrorState message="Could not load the system overview" onRetry={() => { dashboard.refetch(); health.refetch(); activity.refetch(); userCounts.refetch(); }} />;
+  if (dashboard.error || !dashboard.data || health.error || activity.error || userCounts.error || trends.error) {
+    return <ErrorState message="Could not load the system overview" onRetry={() => { dashboard.refetch(); health.refetch(); activity.refetch(); userCounts.refetch(); trends.refetch(); }} />;
   }
 
   const { allUsers, activeUsers, configuredRoles } = userCounts.data;
   const activityData = activity.data;
   const healthData = health.data;
   const overview = dashboard.data;
+  const trendsData = trends.data;
 
+  // Administration metrics with trends
   const metrics = [
-    { label: "Total user accounts", value: allUsers.meta.total, detail: "Live count from the system", icon: Users, tone: "green" },
-    { label: "Active accounts", value: activeUsers.meta.total, detail: "Enabled user accounts", icon: UserRoundCheck, tone: "green" },
-    { label: "Roles with permissions", value: configuredRoles, detail: "Roles in the permission catalog", icon: ShieldCheck, tone: "violet" },
-    { label: "Audit events (last 30 days)", value: activityData.total, detail: "Recorded platform activity", icon: Activity, tone: "amber" },
+    { label: "Total user accounts", value: allUsers.meta.total, detail: "Live count from the system", icon: Users, tone: "green" as const, trendData: trendsData?.users ?? [], trendColor: "#10b981" },
+    { label: "Active accounts", value: activeUsers.meta.total, detail: "Enabled user accounts", icon: UserRoundCheck, tone: "green" as const, trendData: trendsData?.users ?? [], trendColor: "#10b981" },
+    { label: "Roles with permissions", value: configuredRoles, detail: "Roles in the permission catalog", icon: ShieldCheck, tone: "violet" as const, trendData: [], trendColor: "#8b5cf6" },
+    { label: "Audit events (last 30 days)", value: activityData.total, detail: "Recorded platform activity", icon: Activity, tone: "amber" as const, trendData: [], trendColor: "#f59e0b" },
   ] as const;
 
-  // Academic metrics from dashboard overview
+  // Academic metrics from dashboard overview with trends
   const academicMetrics = [
-    { label: "Total students", value: overview.counts?.students ?? 0, detail: "Active enrolled students", icon: GraduationCap, tone: "blue" },
-    { label: "Total teachers", value: overview.counts?.teachers ?? 0, detail: "Registered teacher profiles", icon: UserPlus, tone: "indigo" },
-    { label: "Total classes", value: overview.counts?.classes ?? 0, detail: "Configured class sections", icon: BookOpen, tone: "emerald" },
-    { label: "Subjects configured", value: overview.counts?.subjects ?? 0, detail: "Available curriculum subjects", icon: Library, tone: "amber" },
+    { label: "Total students", value: overview.counts?.students ?? 0, detail: "Active enrolled students", icon: GraduationCap, tone: "blue" as const, trendData: trendsData?.students ?? [], trendColor: "#3b82f6" },
+    { label: "Total teachers", value: overview.counts?.teachers ?? 0, detail: "Registered teacher profiles", icon: UserPlus, tone: "indigo" as const, trendData: trendsData?.teachers ?? [], trendColor: "#6366f1" },
+    { label: "Total classes", value: overview.counts?.classes ?? 0, detail: "Configured class sections", icon: BookOpen, tone: "emerald" as const, trendData: [], trendColor: "#10b981" },
+    { label: "Subjects configured", value: overview.counts?.subjects ?? 0, detail: "Available curriculum subjects", icon: Library, tone: "amber" as const, trendData: [], trendColor: "#f59e0b" },
   ] as const;
 
-  // Finance metrics from dashboard overview
+  // Finance metrics from dashboard overview with trends
   const financeMetrics = [
-    { label: "Total revenue", value: overview.finance?.totalRevenue ?? 0, detail: "All-time collected revenue", icon: DollarSign, tone: "emerald", isCurrency: true },
-    { label: "Collected this month", value: overview.finance?.monthCollectedAmount ?? 0, detail: "Current month collections", icon: TrendingUp, tone: "green", isCurrency: true },
-    { label: "Pending invoices", value: overview.finance?.pendingAmount ?? 0, detail: "Outstanding payments", icon: AlertTriangle, tone: "amber", isCurrency: true },
-    { label: "Overdue amount", value: overview.finance?.overdueAmount ?? 0, detail: "Past due invoices", icon: AlertTriangle, tone: "red", isCurrency: true },
+    { label: "Total revenue", value: overview.finance?.totalRevenue ?? 0, detail: "All-time collected revenue", icon: DollarSign, tone: "emerald" as const, isCurrency: true, trendData: trendsData?.revenue ?? [], trendColor: "#10b981" },
+    { label: "Collected this month", value: overview.finance?.monthCollectedAmount ?? 0, detail: "Current month collections", icon: TrendingUp, tone: "green" as const, isCurrency: true, trendData: trendsData?.revenue ?? [], trendColor: "#22c55e" },
+    { label: "Pending invoices", value: overview.finance?.pendingAmount ?? 0, detail: "Outstanding payments", icon: AlertTriangle, tone: "amber" as const, isCurrency: true, trendData: trendsData?.pendingInvoices ?? [], trendColor: "#f59e0b" },
+    { label: "Overdue amount", value: overview.finance?.overdueAmount ?? 0, detail: "Past due invoices", icon: AlertTriangle, tone: "red" as const, isCurrency: true, trendData: [], trendColor: "#ef4444" },
   ] as const;
 
   const services = [
@@ -146,49 +157,50 @@ export function SuperAdminDashboard() {
       </section>
 
       <section aria-label="Administration metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map(({ label, value, detail, icon: Icon, tone }) => (
-          <article key={label} className="rounded-xl border border-[#e7eee9] bg-white p-5 shadow-[0_4px_18px_rgba(24,59,46,0.05)]">
-            <div className="flex items-center gap-3">
-              <span className={`rounded-lg p-2.5 ${tone === "violet" ? "bg-violet-50 text-violet-700" : tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className="text-sm font-medium text-slate-500">{label}</span>
-            </div>
-            <p className="mt-5 text-3xl font-bold tracking-tight text-slate-900">{value.toLocaleString()}</p>
-            <p className="mt-1 text-xs text-slate-500">{detail}</p>
-          </article>
+        {metrics.map(({ label, value, detail, icon: Icon, tone, trendData, trendColor }) => (
+          <TrendMetric
+            key={label}
+            label={label}
+            value={value}
+            detail={detail}
+            trendData={trendData}
+            trendColor={trendColor}
+            icon={<Icon className="h-5 w-5" aria-hidden="true" />}
+            tone={tone}
+          />
         ))}
       </section>
 
       <section aria-label="Academic metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {academicMetrics.map(({ label, value, detail, icon: Icon, tone }) => (
-          <article key={label} className="rounded-xl border border-[#e7eee9] bg-white p-5 shadow-[0_4px_18px_rgba(24,59,46,0.05)]">
-            <div className="flex items-center gap-3">
-              <span className={`rounded-lg p-2.5 ${tone === "blue" ? "bg-blue-50 text-blue-700" : tone === "indigo" ? "bg-indigo-50 text-indigo-700" : tone === "emerald" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className="text-sm font-medium text-slate-500">{label}</span>
-            </div>
-            <p className="mt-5 text-3xl font-bold tracking-tight text-slate-900">{value.toLocaleString()}</p>
-            <p className="mt-1 text-xs text-slate-500">{detail}</p>
-          </article>
+        {academicMetrics.map(({ label, value, detail, icon: Icon, tone, trendData, trendColor }) => (
+          <TrendMetric
+            key={label}
+            label={label}
+            value={value}
+            detail={detail}
+            trendData={trendData}
+            trendColor={trendColor}
+            icon={<Icon className="h-5 w-5" aria-hidden="true" />}
+            tone={tone}
+          />
         ))}
       </section>
 
       <section aria-label="Finance metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {financeMetrics.map(({ label, value, detail, icon: Icon, tone, isCurrency }) => (
-          <article key={label} className="rounded-xl border border-[#e7eee9] bg-white p-5 shadow-[0_4px_18px_rgba(24,59,46,0.05)]">
-            <div className="flex items-center gap-3">
-              <span className={`rounded-lg p-2.5 ${tone === "emerald" ? "bg-emerald-50 text-emerald-700" : tone === "green" ? "bg-green-50 text-green-700" : tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-red-50 text-red-700"}`}>
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className="text-sm font-medium text-slate-500">{label}</span>
-            </div>
-            <p className="mt-5 text-3xl font-bold tracking-tight text-slate-900">
-              {isCurrency ? formatCurrency(value, overview.finance?.currency ?? "ETB") : value.toLocaleString()}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">{detail}</p>
-          </article>
+        {financeMetrics.map(({ label, value, detail, icon: Icon, tone, isCurrency, trendData, trendColor }) => (
+          <TrendMetric
+            key={label}
+            label={label}
+            value={value}
+            detail={detail}
+            trendData={trendData}
+            trendColor={trendColor}
+            icon={<Icon className="h-5 w-5" aria-hidden="true" />}
+            tone={tone}
+            isCurrency={isCurrency}
+            currency={overview.finance?.currency ?? "ETB"}
+            formatValue={isCurrency ? (val) => formatCurrency(val, overview.finance?.currency ?? "ETB") : undefined}
+          />
         ))}
       </section>
 

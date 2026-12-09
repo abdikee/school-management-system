@@ -98,6 +98,36 @@ export class AcademicService {
   }
 
   // ============================================
+  // MAINTENANCE MODE OPERATIONS
+  // ============================================
+
+  async getMaintenanceMode(): Promise<{ enabled: boolean; message?: string }> {
+    const setting = await this.prisma.setting.findUnique({
+      where: { key: 'maintenance_mode' },
+    });
+    if (!setting) {
+      return { enabled: false };
+    }
+    const value = setting.value as { enabled: boolean; message?: string };
+    return { enabled: value.enabled ?? false, message: value.message };
+  }
+
+  async setMaintenanceMode(enabled: boolean, message?: string) {
+    return this.prisma.setting.upsert({
+      where: { key: 'maintenance_mode' },
+      create: {
+        key: 'maintenance_mode',
+        value: { enabled, message },
+        category: 'system',
+        isPublic: false,
+      },
+      update: {
+        value: { enabled, message },
+      },
+    });
+  }
+
+  // ============================================
   // ACADEMIC YEAR OPERATIONS
   // ============================================
 

@@ -723,26 +723,29 @@ async function main() {
   for (let i = 0; i < teachers.length; i++) {
     const teacher = teachers[i];
     const deptIndex = i % departments.length;
-    await prisma.teacherAssignment.upsert({
-      where: { 
-        teacherId_departmentId_academicYearId_subjectId: {
+    // Check if assignment exists first (subjectId is nullable in unique constraint)
+    const existing = await prisma.teacherAssignment.findFirst({
+      where: {
+        teacherId: teacher.id,
+        departmentId: departments[deptIndex].id,
+        academicYearId: academicYear.id,
+        subjectId: null,
+      },
+    });
+    if (!existing) {
+      await prisma.teacherAssignment.create({
+        data: {
           teacherId: teacher.id,
           departmentId: departments[deptIndex].id,
           academicYearId: academicYear.id,
           subjectId: null,
-        }
-      },
-      update: {},
-      create: {
-        teacherId: teacher.id,
-        departmentId: departments[deptIndex].id,
-        academicYearId: academicYear.id,
-        isActive: true,
-        status: AssignmentWorkflowStatus.APPROVED,
-        approvedAt: new Date(),
-        approvedById: usersByRole.PRINCIPAL?.[0]?.id,
-      },
-    });
+          isActive: true,
+          status: AssignmentWorkflowStatus.APPROVED,
+          approvedAt: new Date(),
+          approvedById: usersByRole.PRINCIPAL?.[0]?.id,
+        },
+      });
+    }
   }
   console.log('✅ Teacher assignments created');
 
@@ -799,7 +802,7 @@ async function main() {
         academicYearId: academicYear.id,
         gradeLevelId: gl.id,
         amount: 15000 + i * 2000, // 15000, 17000, 19000, 21000
-        frequency: FeeFrequency.SEMESTER,
+        frequency: FeeFrequency.SEMI_ANNUAL,
         description: `Tuition fee for ${gl.name} per semester`,
         isActive: true,
       },
@@ -817,11 +820,14 @@ async function main() {
         const discount = 0;
         const tax = 0;
         const totalAmount = amount - discount + tax;
+        const invoiceId = `clx000000000000000000060${student.id.slice(-1)}${sem}`;
+        const invoiceNumber = `INV-${academicYear.name.replace('-', '')}-${String(students.indexOf(student) + 1).padStart(4, '0')}-${sem + 1}`;
         await prisma.invoice.upsert({
-          where: { id: `clx000000000000000000060${student.id.slice(-1)}${sem}` },
+          where: { id: invoiceId },
           update: {},
           create: {
-            id: `clx000000000000000000060${student.id.slice(-1)}${sem}`,
+            id: invoiceId,
+            invoiceNumber: invoiceNumber,
             studentId: student.id,
             parentId: student.parentId || parents[0].id,
             academicYearId: academicYear.id,

@@ -49,6 +49,19 @@ interface CreateParentInput extends CreateUserInput {
   isPrimary?: boolean;
 }
 
+interface UserFilterParams {
+  skip?: number;
+  take?: number;
+  role?: UserRole;
+  status?: UserStatus;
+  search?: string;
+  createdAtFrom?: Date;
+  createdAtTo?: Date;
+  lastLoginAtFrom?: Date;
+  lastLoginAtTo?: Date;
+  hasProfile?: 'student' | 'teacher' | 'parent' | 'none';
+}
+
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService) {}
@@ -57,25 +70,52 @@ export class UsersService {
   // GENERAL USER OPERATIONS
   // ============================================
 
-  async findAll(params: {
-    skip?: number;
-    take?: number;
-    where?: Prisma.UserWhereInput;
-    orderBy?: Prisma.UserOrderByWithRelationInput;
-    includeRefreshTokens?: boolean;
-  }) {
-    const { skip, take, where, orderBy, includeRefreshTokens } = params;
+  async findAll(params: UserFilterParams) {
+    const { skip, take, role, status, search, createdAtFrom, createdAtTo, lastLoginAtFrom, lastLoginAtTo, hasProfile } = params;
+
+    const where: Prisma.UserWhereInput = {};
+    if (role) where.role = role;
+    if (status) where.status = status;
+    if (search) {
+      where.OR = [
+        { firstName: { contains: search, mode: 'insensitive' } },
+        { lastName: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+    if (createdAtFrom || createdAtTo) {
+      where.createdAt = {
+        ...(createdAtFrom ? { gte: createdAtFrom } : {}),
+        ...(createdAtTo ? { lte: createdAtTo } : {}),
+      };
+    }
+    if (lastLoginAtFrom || lastLoginAtTo) {
+      where.lastLoginAt = {
+        ...(lastLoginAtFrom ? { gte: lastLoginAtFrom } : {}),
+        ...(lastLoginAtTo ? { lte: lastLoginAtTo } : {}),
+      };
+    }
+    if (hasProfile) {
+      if (hasProfile === 'student') where.student = { isNot: null };
+      else if (hasProfile === 'teacher') where.teacher = { isNot: null };
+      else if (hasProfile === 'parent') where.parent = { isNot: null };
+      else if (hasProfile === 'none') {
+        where.student = { is: null };
+        where.teacher = { is: null };
+        where.parent = { is: null };
+      }
+    }
+
     const [data, total] = await Promise.all([
       this.prisma.user.findMany({
         skip,
         take,
         where,
-        orderBy: orderBy || { createdAt: 'desc' },
+        orderBy: { createdAt: 'desc' },
         include: {
           student: true,
           teacher: true,
           parent: true,
-          refreshTokens: includeRefreshTokens,
         },
       }),
       this.prisma.user.count({ where }),
@@ -83,7 +123,7 @@ export class UsersService {
 
     return {
       data: data.map((user) => {
-        const { passwordHash, refreshTokens, ...rest } = user;
+        const { passwordHash, ...rest } = user;
         return rest;
       }),
       total,
@@ -330,6 +370,94 @@ export class UsersService {
     ]);
 
     return { data, total, skip, take };
+  }
+
+  async exportUsers(params: { role?: string; status?: string; search?: string }): Promise<string> {
+    const where: Prisma.UserWhereInput = {};
+    if (params.role) where.role = params.role as UserRole;
+    if (params.status) where.status = params.status as UserStatus;
+    if (params.search) {
+      where.OR = [
+        { firstName: { contains: params.search, mode: 'insensitive' } },
+        { lastName: { contains: params.search, mode: 'insensitive' } },
+        { email: { contains: params.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const users = await this.prisma.user.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        student: { select: { studentId: true, class: { select: { name: true } } } },
+        teacher: { select: { employeeId: true } },
+        parent: { select: { occupation: true } },
+      },
+    });
+
+    const headers = ['ID', 'Email', 'First Name', 'Last Name', 'Phone', 'Role', 'Status', 'School ID', 'Student ID', 'Class', 'Employee ID', 'Parent Occupation', 'Created At', 'Last Login At'];
+    const rows = users.map((user) => [
+      user.id,
+      user.email,
+      user.firstName,
+      user.lastName,
+      user.phone ?? '',
+      user.role,
+      user.status,
+      user.schoolId ?? '',
+      user.student?.studentId ?? '',
+      user.student?.class?.name ?? '',
+      user.teacher?.employeeId ?? '',
+      user.parent?.occupation ?? '',
+      user.createdAt.toISOString(),
+      user.lastLoginAt?.toISOString() ?? '',
+    ]);
+
+    return [headers.join(','), ...rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
+  }
+
+  async exportActivity(params: { dateFrom?: Date; dateTo?: Date; actor?: string }): Promise<string> {
+    const where: Prisma.AuditLogWhereInput = {};
+    if (params.dateFrom || params.dateTo) {
+      where.createdAt = {
+        ...(params.dateFrom ? { gte: params.dateFrom } : {}),
+        ...(params.dateTo ? { lte: params.dateTo } : {}),
+      };
+    }
+    if (params.actor) {
+      where.user = {
+        is: {
+          OR: [
+            { firstName: { contains: params.actor, mode: 'insensitive' } },
+            { lastName: { contains: params.actor, mode: 'insensitive' } },
+            { email: { contains: params.actor, mode: 'insensitive' } },
+          ],
+        },
+      };
+    }
+
+    const logs = await this.prisma.auditLog.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: { select: { id: true, firstName: true, lastName: true, email: true, role: true } },
+      },
+    });
+
+    const headers = ['ID', 'Timestamp', 'User', 'Role', 'Action', 'Entity', 'Entity ID', 'IP Address', 'Old Data', 'New Data'];
+    const rows = logs.map((log) => [
+      log.id,
+      log.createdAt.toISOString(),
+      log.user ? `${log.user.firstName} ${log.user.lastName}`.trim() : 'System',
+      log.user?.role ?? 'System',
+      log.action,
+      log.entity,
+      log.entityId ?? '',
+      log.ipAddress ?? '',
+      log.oldData ? JSON.stringify(log.oldData).replace(/"/g, '""') : '',
+      log.newData ? JSON.stringify(log.newData).replace(/"/g, '""') : '',
+    ]);
+
+    return [headers.join(','), ...rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
   }
 
   async getPermissions() {
@@ -1293,5 +1421,102 @@ export class UsersService {
       where: { id },
       data: { status: 'REJECTED', approvedById: approverId, approvedAt: new Date(), rejectionReason: reason },
     });
+  }
+
+  // ============================================
+  // BULK USER OPERATIONS
+  // ============================================
+
+  async bulkUpdateStatus(actorId: string, userIds: string[], status: UserStatus) {
+    if (!userIds.length) throw new BadRequestException('No user IDs provided');
+    if (status !== UserStatus.ACTIVE && status !== UserStatus.INACTIVE && status !== UserStatus.SUSPENDED) {
+      throw new BadRequestException('Invalid status for bulk update');
+    }
+
+    // Check for SUPER_ADMIN protection
+    const protectedUsers = await this.prisma.user.findMany({
+      where: { id: { in: userIds }, role: UserRole.SUPER_ADMIN },
+      select: { id: true },
+    });
+    if (protectedUsers.length > 0) {
+      throw new ForbiddenException('Cannot change status of Super Administrator accounts');
+    }
+
+    const [result] = await this.prisma.$transaction([
+      this.prisma.user.updateMany({
+        where: { id: { in: userIds }, role: { not: UserRole.SUPER_ADMIN } },
+        data: { status },
+      }),
+      // Revoke refresh tokens if deactivating/suspending
+      ...(status !== UserStatus.ACTIVE
+        ? [this.prisma.refreshToken.updateMany({ where: { userId: { in: userIds }, revokedAt: null }, data: { revokedAt: new Date() } })]
+        : []),
+    ]);
+
+    // Audit log
+    await this.prisma.auditLog.create({
+      data: {
+        userId: actorId,
+        action: 'BULK_UPDATE',
+        entity: 'User',
+        newData: { status, count: result.count, userIds },
+      },
+    });
+
+    return { updatedCount: result.count };
+  }
+
+  async bulkAssignRole(actorId: string, userIds: string[], role: UserRole) {
+    if (!userIds.length) throw new BadRequestException('No user IDs provided');
+    if (!Object.values(UserRole).includes(role)) throw new BadRequestException('Invalid role');
+    if (role === UserRole.SUPER_ADMIN) throw new ForbiddenException('Cannot assign Super Administrator role via bulk operation');
+
+    const [result] = await this.prisma.$transaction([
+      this.prisma.user.updateMany({
+        where: { id: { in: userIds }, role: { not: UserRole.SUPER_ADMIN } },
+        data: { role },
+      }),
+    ]);
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: actorId,
+        action: 'BULK_UPDATE',
+        entity: 'User',
+        newData: { role, count: result.count, userIds },
+      },
+    });
+
+    return { updatedCount: result.count };
+  }
+
+  async bulkDelete(actorId: string, userIds: string[]) {
+    if (!userIds.length) throw new BadRequestException('No user IDs provided');
+
+    // Check for SUPER_ADMIN protection
+    const protectedUsers = await this.prisma.user.findMany({
+      where: { id: { in: userIds }, role: UserRole.SUPER_ADMIN },
+      select: { id: true },
+    });
+    if (protectedUsers.length > 0) {
+      throw new ForbiddenException('Cannot delete Super Administrator accounts');
+    }
+
+    const [result] = await this.prisma.$transaction([
+      this.prisma.user.deleteMany({
+        where: { id: { in: userIds }, role: { not: UserRole.SUPER_ADMIN } },
+      }),
+    ]);
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: actorId,
+        action: 'BULK_DELETE',
+        entity: 'User',
+        newData: { count: result.count, userIds },
+      },
+    });
+
+    return { deletedCount: result.count };
   }
 }

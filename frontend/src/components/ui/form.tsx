@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import type { ControllerProps, FieldError, FieldPath, FieldValues, FormProviderProps, UseFormProps, UseFormReturn } from "react-hook-form"
+import type { ControllerProps, FieldError, FieldPath, FieldValues, UseFormProps, UseFormReturn } from "react-hook-form"
 import { FormProvider as HookFormProvider, useForm, useFormContext as useHookFormContext, Controller } from "react-hook-form"
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
@@ -144,35 +144,32 @@ const FormItemContext = React.createContext<FormItemContextValue>(
 export const useFormField = <
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>
->({
-  name,
-}: FormFieldProps<TFieldValues, TName>): UseFormFieldReturn<TFieldValues, TName> => {
-  const fieldContext = React.useContext(FormFieldContext)
+>(): UseFormFieldReturn<TFieldValues, TName> => {
+  const fieldContext = React.useContext(FormFieldContext) as FormFieldContextValue<TFieldValues, TName> | undefined
   const itemContext = React.useContext(FormItemContext)
   const { getFieldState, formState } = useFormContext()
-
-  const fieldState = getFieldState(name, formState)
 
   if (!fieldContext) {
     throw new Error("useFormField should be used within <FormField>")
   }
 
+  const fieldState = getFieldState(fieldContext.name, formState)
   const { id } = itemContext
 
   return {
     id,
-    name,
+    name: fieldContext.name,
     formItemId: `${id}-form-item`,
     formDescriptionId: `${id}-form-description`,
     formMessageId: `${id}-form-message`,
     invalid: fieldState.invalid,
     isDirty: fieldState.isDirty,
     isTouched: fieldState.isTouched,
-    error: fieldState.error,
+    error: fieldState.error as FieldError | undefined,
   }
 }
 
-interface FormProviderProps
+interface FormProviderPropsLocal
   extends React.PropsWithoutRef<UseFormProps<FieldValues>>,
     React.RefAttributes<HTMLFormElement> {
   children: React.ReactNode
@@ -186,4 +183,4 @@ export const useFormContext = () => {
   return context
 }
 
-export { HookFormProvider as FormProvider, type FormProviderProps, type UseFormProps, type UseFormReturn, useForm, Controller }
+export { HookFormProvider as FormProvider, type FormProviderPropsLocal as FormProviderProps, type UseFormProps, type UseFormReturn, useForm, Controller }

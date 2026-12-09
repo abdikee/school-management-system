@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Search, ShieldCheck } from "lucide-react";
+import { Check, Search, ShieldCheck, ChevronDown, ChevronRight, Minus, CheckSquare, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,8 @@ type Permission = {
   rolePermissions: Array<{ role: UserRole }>;
 };
 
+type ViewFilter = "all" | "assigned" | "unassigned";
+
 function formatRole(role: UserRole) {
   return role.toLowerCase().split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
 }
@@ -24,6 +26,8 @@ export function AdminPermissions() {
   const [role, setRole] = useState<UserRole | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [search, setSearch] = useState("");
+  const [viewFilter, setViewFilter] = useState<ViewFilter>("all");
+  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const query = useQuery({ queryKey: ["role-permissions"], queryFn: usersApi.getPermissions });
   const permissions: Permission[] = query.data ?? [];
   const roles = useMemo(
@@ -56,14 +60,66 @@ export function AdminPermissions() {
   });
 
   const permissionMap = useMemo(() => new Set(selected), [selected]);
-  const filteredPermissions = permissions.filter((permission) =>
-    `${permission.key} ${permission.description ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()),
-  );
+  const filteredPermissions = permissions.filter((permission) => {
+    const matchesSearch = `${permission.key} ${permission.description ?? ""}`.toLowerCase().includes(search.trim().toLowerCase());
+    if (!matchesSearch) return false;
+    const isAssigned = permissionMap.has(permission.key);
+    if (viewFilter === "assigned") return isAssigned;
+    if (viewFilter === "unassigned") return !isAssigned;
+    return true;
+  });
   const permissionGroups = filteredPermissions.reduce<Record<string, Permission[]>>((groups, permission) => {
     const category = permission.key.split(".")[0] || "other";
     (groups[category] ??= []).push(permission);
     return groups;
   }, {});
+
+  const toggleCategory = (category: string) => {
+    setExpandedCategories((prev) => {
+      const next = new Set(prev);
+      if (next.has(category)) next.delete(category);
+      else next.add(category);
+      return next;
+    });
+  };
+
+  const isCategoryExpanded = (category: string) => expandedCategories.has(category) || expandedCategories.size === 0;
+
+  const selectAllInCategory = (category: string, items: Permission[]) => {
+    const keys = items.map((p) => p.key);
+    setSelected((current) => {
+      const currentSet = new Set(current);
+      let changed = false;
+      for (const key of keys) {
+        if (!currentSet.has(key)) {
+          currentSet.add(key);
+          changed = true;
+        }
+      }
+      return changed ? Array.from(currentSet) : current;
+    });
+  };
+
+  const deselectAllInCategory = (category: string, items: Permission[]) => {
+    const keys = items.map((p) => p.key);
+    setSelected((current) => {
+      const currentSet = new Set(current);
+      let changed = false;
+      for (const key of keys) {
+        if (currentSet.has(key)) {
+          currentSet.delete(key);
+          changed = true;
+        }
+      }
+      return changed ? Array.from(currentSet) : current;
+    });
+  };
+
+  const categoryStats = (items: Permission[]) => {
+    const total = items.length;
+    const assigned = items.filter((p) => permissionMap.has(p.key)).length;
+    return { total, assigned, unassigned: total - assigned };
+  };
 
   if (query.isLoading) return <LoadingState message="Loading permissions..." />;
   if (query.error) return <ErrorState message="Could not load role permissions" onRetry={() => void query.refetch()} />;
@@ -134,31 +190,85 @@ export function AdminPermissions() {
             ) : Object.keys(permissionGroups).length === 0 ? (
               <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">No permissions match this search.</p>
             ) : (
-              Object.entries(permissionGroups).map(([category, items]) => (
-                <section key={category} aria-labelledby={`permission-group-${category}`}>
-                  <h3 id={`permission-group-${category}`} className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">{category.replace(/[-_]/g, " ")}</h3>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {items.map((permission) => (
-                      <label key={permission.key} className="flex min-h-16 cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 transition hover:border-emerald-200 hover:bg-emerald-50/40">
-                        <input
-                          type="checkbox"
-                          checked={permissionMap.has(permission.key)}
-                          onChange={(event) => setSelected((current) =>
-                            event.target.checked
-                              ? [...current, permission.key]
-                              : current.filter((key) => key !== permission.key),
-                          )}
-                          className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-emerald-700"
-                        />
-                        <span className="min-w-0">
-                          <span className="block break-words text-sm font-semibold text-slate-800">{permission.key}</span>
-                          <span className="mt-1 block text-xs text-slate-500">{permission.description || "No description provided."}</span>
-                        </span>
-                      </label>
-                    ))}
+              <>
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-3 bg-slate-50/50">
+                  <span className="text-xs font-medium text-slate-600">View:</span>
+                  <div className="flex items-center gap-1 bg-white rounded-md border border-slate-200 p-1" role="radiogroup" aria-label="Filter permissions">
+                    <label className="flex items-center gap-1 px-3 py-1.5 text-xs rounded cursor-pointer hover:bg-slate-50">
+                      <input type="radio" name="view-filter" value="all" checked={viewFilter === "all"} onChange={() => setViewFilter("all")} className="accent-emerald-700" />
+                      <span className="font-medium">All</span>
+                    </label>
+                    <label className="flex items-center gap-1 px-3 py-1.5 text-xs rounded cursor-pointer hover:bg-slate-50">
+                      <input type="radio" name="view-filter" value="assigned" checked={viewFilter === "assigned"} onChange={() => setViewFilter("assigned")} className="accent-emerald-700" />
+                      <span className="font-medium">Assigned</span>
+                      <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-800 rounded">{assignedPermissions.length}</span>
+                    </label>
+                    <label className="flex items-center gap-1 px-3 py-1.5 text-xs rounded cursor-pointer hover:bg-slate-50">
+                      <input type="radio" name="view-filter" value="unassigned" checked={viewFilter === "unassigned"} onChange={() => setViewFilter("unassigned")} className="accent-emerald-700" />
+                      <span className="font-medium">Unassigned</span>
+                      <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-slate-100 text-slate-700 rounded">{permissions.length - assignedPermissions.length}</span>
+                    </label>
                   </div>
-                </section>
-              ))
+                  <span className="flex-1" />
+                  <Button variant="ghost" size="sm" onClick={() => { setSearch(""); setViewFilter("all"); }}>
+                    <span className="flex items-center gap-1"><Search className="h-3.5 w-3.5" />Clear</span>
+                  </Button>
+                </div>
+                {Object.entries(permissionGroups).map(([category, items]) => {
+                  const stats = categoryStats(items);
+                  const expanded = isCategoryExpanded(category);
+                  return (
+                    <section key={category} aria-labelledby={`permission-group-${category}`} className="border border-slate-200 rounded-lg overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => toggleCategory(category)}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3 bg-slate-50 hover:bg-slate-100 transition"
+                        aria-expanded={expanded}
+                      >
+                        <div className="flex items-center gap-3">
+                          {expanded ? <ChevronDown className="h-4 w-4 text-slate-500" /> : <ChevronRight className="h-4 w-4 text-slate-500" />}
+                          <h3 id={`permission-group-${category}`} className="text-sm font-semibold text-slate-800 capitalize">{category.replace(/[-_]/g, " ")}</h3>
+                          <span className="px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800 rounded-full">{stats.assigned}/{stats.total}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {stats.unassigned > 0 && (
+                            <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); selectAllInCategory(category, items); }} className="text-xs">
+                              <CheckSquare className="mr-1 h-3.5 w-3.5" />All
+                            </Button>
+                          )}
+                          {stats.assigned > 0 && (
+                            <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); deselectAllInCategory(category, items); }} className="text-xs">
+                              <Square className="mr-1 h-3.5 w-3.5" />None
+                            </Button>
+                          )}
+                        </div>
+                      </button>
+                      <div className={`transition-all duration-200 overflow-hidden ${expanded ? "max-h-[2000px] opacity-100" : "max-h-0 opacity-0"}`}>
+                        <div className="grid gap-2 sm:grid-cols-2 p-3">
+                          {items.map((permission) => (
+                            <label key={permission.key} className="flex min-h-16 cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 transition hover:border-emerald-200 hover:bg-emerald-50/40">
+                              <input
+                                type="checkbox"
+                                checked={permissionMap.has(permission.key)}
+                                onChange={(event) => setSelected((current) =>
+                                  event.target.checked
+                                    ? [...current, permission.key]
+                                    : current.filter((key) => key !== permission.key),
+                                )}
+                                className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-emerald-700"
+                              />
+                              <span className="min-w-0">
+                                <span className="block break-words text-sm font-semibold text-slate-800">{permission.key}</span>
+                                <span className="mt-1 block text-xs text-slate-500">{permission.description || "No description provided."}</span>
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </section>
+                  );
+                })}
+              </>
             )}
             <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
               <Button variant="outline" onClick={() => setSelected(assignedPermissions)} disabled={!activeRole || saveMutation.isPending || selected.join("|") === assignedPermissions.join("|")}>Discard changes</Button>

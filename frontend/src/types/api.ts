@@ -231,6 +231,59 @@ export interface AnnualResultRecord {
   publishedAt?: string | null;
 }
 
+export interface PromotionRecord {
+  id: string;
+  studentId: string;
+  academicYearId: string;
+  fromGradeLevelId: string;
+  toGradeLevelId?: string | null;
+  annualResultId?: string | null;
+  promotionPolicyVersionId?: string | null;
+  status: "PROPOSED" | "UNDER_REVIEW" | "REVIEW_REQUIRED" | "APPROVED" | "CANCELLED";
+  decision: "PROMOTED" | "REPEATING" | "GRADUATED" | "REVIEW_REQUIRED";
+  proposedById: string;
+  proposedAt: string;
+  reviewedById?: string | null;
+  reviewedAt?: string | null;
+  reviewNotes?: string | null;
+  approvedById?: string | null;
+  approvedAt?: string | null;
+  approvalNotes?: string | null;
+  nextEnrollmentCreated: boolean;
+  effectiveDate?: string | null;
+  student?: {
+    id: string;
+    studentId: string;
+    user: Pick<User, "id" | "firstName" | "lastName" | "email">;
+    class?: { id: string; name: string; gradeLevel?: { name: string } } | null;
+  };
+  fromGradeLevel?: GradeLevel;
+  toGradeLevel?: GradeLevel | null;
+  annualResult?: AnnualResultRecord | null;
+  promotionPolicyVersion?: { id: string; name: string } | null;
+  proposedBy?: Pick<User, "id" | "firstName" | "lastName">;
+  reviewedBy?: Pick<User, "id" | "firstName" | "lastName"> | null;
+  approvedBy?: Pick<User, "id" | "firstName" | "lastName"> | null;
+}
+
+export interface Grade12Eligibility {
+  id: string;
+  studentId: string;
+  academicYearId: string;
+  hasCompletedGrade11: boolean;
+  requiredSubjectsMet: boolean;
+  attendanceMet: boolean;
+  feesCleared: boolean;
+  externalExamRegistered: boolean;
+  externalExamDetails?: Record<string, unknown> | null;
+  eligibilityStatus: "ELIGIBLE" | "CONDITIONAL" | "NOT_ELIGIBLE";
+  notes?: string | null;
+  verifiedById?: string | null;
+  verifiedAt?: string | null;
+  student?: { id: string; user: Pick<User, "id" | "firstName" | "lastName"> };
+  verifiedBy?: Pick<User, "id" | "firstName" | "lastName"> | null;
+}
+
 export interface ReportCardRecord {
   id: string;
   studentId: string;
@@ -772,6 +825,15 @@ export interface DashboardOverview {
   unreadNotifications?: number;
 }
 
+export interface DashboardTrends {
+  users: Array<{ date: string; value: number }>;
+  students: Array<{ date: string; value: number }>;
+  teachers: Array<{ date: string; value: number }>;
+  revenue: Array<{ date: string; value: number }>;
+  attendance: Array<{ date: string; value: number }>;
+  pendingInvoices: Array<{ date: string; value: number }>;
+}
+
 export interface AcademicDirectorDashboard {
   school: Pick<School, "id" | "name" | "currency"> & { timezone: string };
   academicYear: Pick<AcademicYear, "id" | "name" | "status" | "startDate" | "endDate"> | null;
@@ -1186,6 +1248,7 @@ export interface CreateStudentAssignmentInput {
 export interface ParentDashboard {
   children?: Array<{
     student: Pick<Student, "id" | "studentId"> & { firstName: string; lastName: string; class: Pick<Class, "id" | "name"> | null; gradeLevel: Pick<GradeLevel, "id" | "name"> | null };
+    academicYear?: StudentDashboard["academicYear"];
     attendance: StudentDashboard["attendance"];
     grades?: StudentDashboard["grades"];
     fees?: StudentDashboard["fees"];

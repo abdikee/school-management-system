@@ -7,9 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { academicApi } from "@/services/api";
-import type { School } from "@/types/api";
-import { Save } from "lucide-react";
+import type { School, GradingPolicyVersion, PromotionPolicyVersion, AssessmentType, AcademicYear } from "@/types/api";
+import { Save, Wrench, AlertTriangle, GraduationCap, Scale, ListOrdered, Settings2, Plus, Edit2, Trash2, Copy } from "lucide-react";
 
 type SchoolSettings = Pick<School, "name" | "address" | "phone" | "email" | "website" | "logo" | "academicYearStart" | "academicYearEnd" | "timezone" | "currency">;
 const toSettings = (school: School): SchoolSettings => ({
@@ -35,6 +40,21 @@ export function SuperAdminSystemSettings() {
   const [form, setForm] = useState<SchoolSettings | null>(null);
   const selectedSchool = schoolsQuery.data?.data.find((school) => school.id === schoolId);
   const schools = schoolsQuery.data?.data ?? [];
+
+  // Maintenance mode
+  const maintenanceQuery = useQuery({
+    queryKey: ["super-admin-maintenance"],
+    queryFn: () => academicApi.getMaintenanceMode(),
+    refetchInterval: 30_000,
+  });
+  const maintenanceMutation = useMutation({
+    mutationFn: (data: { enabled: boolean; message?: string }) => academicApi.setMaintenanceMode(data),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["super-admin-maintenance"] });
+      toast.success("Maintenance mode updated");
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update maintenance mode"),
+  });
 
   useEffect(() => {
     if (!schoolId && schools.length > 0) setSchoolId(schools[0].id);
@@ -162,6 +182,50 @@ export function SuperAdminSystemSettings() {
                   <Button type="submit" disabled={saveMutation.isPending}><Save className="mr-2 h-4 w-4" />{saveMutation.isPending ? "Saving..." : "Save changes"}</Button>
                 </div>
               </form>
+            )}
+          </section>
+          <section className="rounded-xl border border-[#e5ebe6] bg-white p-5 shadow-sm">
+            <div className="flex items-center gap-3 mb-5">
+              <Wrench className="h-5 w-5 text-emerald-700" />
+              <h2 className="font-semibold text-slate-900">Maintenance Mode</h2>
+            </div>
+            <p className="text-sm text-slate-500 mb-4">Temporarily restrict access to the system for all users except Super Administrators. Useful for system updates, database maintenance, or emergency situations.</p>
+            {maintenanceQuery.isLoading ? (
+              <LoadingState message="Loading maintenance status..." />
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-medium text-slate-900">Maintenance Mode</h3>
+                    <p className="text-sm text-slate-500">When enabled, all non-admin users will see a maintenance message and cannot access the system.</p>
+                  </div>
+                  <Switch
+                    checked={maintenanceQuery.data?.enabled ?? false}
+                    onCheckedChange={(enabled) => maintenanceMutation.mutate({ enabled, message: maintenanceQuery.data?.message })}
+                    disabled={maintenanceMutation.isPending}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="maintenance-message">Maintenance message (optional)</Label>
+                  <Textarea
+                    id="maintenance-message"
+                    value={maintenanceQuery.data?.message ?? ""}
+                    onChange={(e) => maintenanceMutation.mutate({ enabled: maintenanceQuery.data?.enabled ?? false, message: e.target.value })}
+                    placeholder="Enter a custom message to display during maintenance..."
+                    rows={3}
+                    disabled={maintenanceMutation.isPending}
+                  />
+                  <p className="text-xs text-slate-500">This message will be shown to users when maintenance mode is active.</p>
+                </div>
+                {maintenanceQuery.data?.enabled && (
+                  <div className="flex items-center gap-2 rounded-lg bg-amber-50 p-3 border border-amber-200">
+                    <AlertTriangle className="h-5 w-5 text-amber-700 flex-shrink-0" />
+                    <div className="text-sm text-amber-900">
+                      <strong>Maintenance mode is ACTIVE</strong> — All non-Super Admin users are currently blocked from accessing the system.
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </section>
           <div className="space-y-5">

@@ -55,6 +55,30 @@ export class ReportsController {
     return this.reportsService.getDashboardOverview({ schoolId: scopedSchoolId ?? undefined, academicYearId, userId });
   }
 
+  @Get('dashboard/trends')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get dashboard trend data for sparklines' })
+  @ApiQuery({ name: 'schoolId', required: false, type: String })
+  @ApiQuery({ name: 'academicYearId', required: false, type: String })
+  @ApiQuery({ name: 'days', required: false, type: Number, description: 'Number of days of trend data (default 30)' })
+  async getDashboardTrends(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
+    @CurrentUser('schoolId') userSchoolId: string | null,
+    @Query('schoolId') schoolId?: string,
+    @Query('academicYearId') academicYearId?: string,
+    @Query('days') days?: number,
+  ) {
+    const scopedSchoolId = role === UserRole.SUPER_ADMIN ? schoolId : userSchoolId;
+    if (role !== UserRole.SUPER_ADMIN && schoolId && schoolId !== userSchoolId) {
+      throw new ForbiddenException('You cannot view another school dashboard');
+    }
+    if (role !== UserRole.SUPER_ADMIN && !scopedSchoolId) {
+      throw new ForbiddenException('Your account is not assigned to a school');
+    }
+    return this.reportsService.getDashboardTrends({ schoolId: scopedSchoolId ?? undefined, academicYearId, days: days || 30 });
+  }
+
   @Get('dashboard/principal')
   @Roles(UserRole.PRINCIPAL)
   @ApiOperation({ summary: 'Get school-scoped principal dashboard metrics' })

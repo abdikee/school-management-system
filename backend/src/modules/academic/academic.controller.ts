@@ -92,6 +92,27 @@ export class AcademicController {
   }
 
   // ============================================
+  // MAINTENANCE MODE OPERATIONS
+  // ============================================
+
+  @Get('maintenance')
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Get maintenance mode status' })
+  async getMaintenanceMode() {
+    return this.academicService.getMaintenanceMode();
+  }
+
+  @Put('maintenance')
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Enable or disable maintenance mode' })
+  async setMaintenanceMode(@Body() data: { enabled: boolean; message?: string }) {
+    if (typeof data.enabled !== 'boolean') {
+      throw new BadRequestException('enabled must be a boolean');
+    }
+    return this.academicService.setMaintenanceMode(data.enabled, data.message);
+  }
+
+  // ============================================
   // ACADEMIC YEAR OPERATIONS
   // ============================================
 

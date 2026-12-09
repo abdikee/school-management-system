@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { LoadingState, ErrorState, EmptyState } from "@/components/feedback/Feedback";
 import { DataTable, type Column } from "@/components/tables/DataTable";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Download } from "lucide-react";
 import { usersApi } from "@/services/api";
+import { toast } from "sonner";
 
 interface AuditRow {
   id: string;
@@ -24,6 +26,23 @@ export function SuperAdminAuditLog() {
   const [userFilter, setUserFilter] = useState("");
   const [page, setPage] = useState(1);
   const pageSize = 50;
+
+  const exportMutation = useMutation({
+    mutationFn: (params: { dateFrom?: string; dateTo?: string; actor?: string }) => usersApi.exportActivity(params),
+    onSuccess: (blob) => {
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `activity-export-${new Date().toISOString().split("T")[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast.success("Audit log exported successfully");
+    },
+    onError: () => toast.error("Failed to export audit log"),
+  });
+
   const query = useQuery({
     queryKey: ["super-admin-audit-log", dateFrom, dateTo, userFilter, page, pageSize],
     queryFn: () => usersApi.getActivity({
@@ -63,7 +82,25 @@ export function SuperAdminAuditLog() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Audit Log" description="Read-only activity history with actor, action, timestamp, target, and request IP" action={<Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>Refresh</Button>} />
+      <PageHeader
+        title="Audit Log"
+        description="Read-only activity history with actor, action, timestamp, target, and request IP"
+        action={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => exportMutation.mutate({ dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, actor: userFilter.trim() || undefined })}
+              disabled={exportMutation.isPending}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </Button>
+            <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>
+              Refresh
+            </Button>
+          </div>
+        }
+      />
       <div className="flex flex-wrap items-end gap-4 rounded-lg border bg-card p-4">
         <div className="space-y-1"><Label htmlFor="audit-from">From date</Label><Input id="audit-from" type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} /></div>
         <div className="space-y-1"><Label htmlFor="audit-to">To date</Label><Input id="audit-to" type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} /></div>

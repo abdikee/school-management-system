@@ -1562,9 +1562,6 @@ export class ReportsService {
         attendanceRate: attendance.total
           ? Math.round((attendance.attended / attendance.total) * 10000) / 100
           : 0,
-        rate: attendance.total
-          ? Math.round((attendance.attended / attendance.total) * 10000) / 100
-          : 0,
         records: attendance.total,
         studentId: student.id,
       },
@@ -1574,7 +1571,6 @@ export class ReportsService {
         studentId: student.id,
       },
       fees: {
-        pendingInvoices,
         outstandingAmount,
         currency: student.user.school?.currency ?? null,
       },
@@ -1629,6 +1625,7 @@ export class ReportsService {
           class: dashboard.class,
           gradeLevel: dashboard.gradeLevel,
         },
+        academicYear: dashboard.academicYear,
         attendance: dashboard.attendance,
         grades: dashboard.grades,
         fees: dashboard.fees,
@@ -2552,6 +2549,154 @@ export class ReportsService {
       },
       recentEnrollments,
       unreadNotifications,
+    };
+  }
+
+  async getDashboardTrends(params: { schoolId?: string; academicYearId?: string; days?: number } = {}) {
+    const { schoolId, academicYearId, days = 30 } = params;
+    const endDate = new Date();
+    const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+    const schoolWhere = schoolId ? { schoolId } : {};
+
+    // Helper to generate daily data points
+    const generateDailySeries = async <T>(
+      model: any,
+      dateField: string,
+      where: any = {},
+      groupByDay = true
+    ): Promise<Array<{ date: string; value: number }>> => {
+      const results = await model.groupBy({
+        by: [dateField],
+        where: {
+          ...where,
+          [dateField]: { gte: startDate, lte: endDate },
+        },
+        _count: true,
+        orderBy: { [dateField]: 'asc' },
+      });
+
+      const dataMap = new Map<string, number>();
+      for (const r of results) {
+        const date = new Date(r[dateField]).toISOString().split('T')[0];
+        dataMap.set(date, (dataMap.get(date) || 0) + (r._count || 1));
+      }
+
+      const series: Array<{ date: string; value: number }> = [];
+      const current = new Date(startDate);
+      while (current <= endDate) {
+        const dateStr = current.toISOString().split('T')[0];
+        series.push({ date: dateStr, value: dataMap.get(dateStr) || 0 });
+        current.setDate(current.getDate() + 1);
+      }
+      return series;
+    };
+
+    // Users trend (created users per day)
+    const usersTrend = await generateDailySeries(this.prisma.user, 'createdAt', {
+      ...schoolWhere,
+      role: { notIn: ['SUPER_ADMIN'] },
+    });
+
+    // Students trend (enrolled students per day)
+    const studentsTrend = await generateDailySeries(this.prisma.student, 'enrollmentDate', {
+      ...schoolWhere,
+      status: 'ACTIVE',
+      class: academicYearId ? { gradeLevel: { academicYearId } } : undefined,
+    });
+
+    // Teachers trend (created teachers per day)
+    const teachersTrend = await generateDailySeries(this.prisma.teacher, 'createdAt', {
+      ...schoolWhere,
+      user: { schoolId: schoolId || undefined },
+    });
+
+    // Revenue trend (paid invoices per day)
+    const payments = await this.prisma.payment.groupBy({
+      by: ['paidAt'],
+      where: {
+        ...schoolWhere,
+        paidAt: { gte: startDate, lte: endDate },
+        invoice: { status: { in: ['PAID', 'PARTIAL'] } },
+      },
+      _sum: { amount: true },
+      orderBy: { paidAt: 'asc' },
+    });
+
+    const revenueMap = new Map<string, number>();
+    for (const p of payments) {
+      const date = new Date(p.paidAt).toISOString().split('T')[0];
+      revenueMap.set(date, (revenueMap.get(date) || 0) + (p._sum?.amount ?? 0));
+    }
+
+    const revenueTrend: Array<{ date: string; value: number }> = [];
+    let current = new Date(startDate);
+    while (current <= endDate) {
+      const dateStr = current.toISOString().split('T')[0];
+      revenueTrend.push({ date: dateStr, value: revenueMap.get(dateStr) || 0 });
+      current.setDate(current.getDate() + 1);
+    }
+
+    // Attendance trend
+    const attendanceRecords = await this.prisma.attendance.groupBy({
+      by: ['date'],
+      where: {
+        ...schoolWhere,
+        date: { gte: startDate, lte: endDate },
+        session: academicYearId ? { classSubject: { class: { academicYearId } } } : undefined,
+      },
+      _count: true,
+      orderBy: { date: 'asc' },
+    });
+
+    const attendanceMap = new Map<string, number>();
+    for (const a of attendanceRecords) {
+      const date = new Date(a.date).toISOString().split('T')[0];
+      attendanceMap.set(date, (attendanceMap.get(date) || 0) + (Number(a._count) || 0));
+    }
+
+    const attendanceTrend: Array<{ date: string; value: number }> = [];
+    current = new Date(startDate);
+    while (current <= endDate) {
+      const dateStr = current.toISOString().split('T')[0];
+      attendanceTrend.push({ date: dateStr, value: attendanceMap.get(dateStr) || 0 });
+      current.setDate(current.getDate() + 1);
+    }
+
+    // Pending invoices trend
+    const pendingInvoices = await this.prisma.invoice.groupBy({
+      by: ['createdAt'],
+      where: {
+        ...schoolWhere,
+        createdAt: { gte: startDate, lte: endDate },
+        status: { in: ['PENDING', 'OVERDUE'] },
+        student: academicYearId ? { class: { academicYearId } } : undefined,
+      },
+      _count: true,
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const pendingMap = new Map<string, number>();
+    for (const p of pendingInvoices) {
+      const date = new Date(p.createdAt).toISOString().split('T')[0];
+      pendingMap.set(date, (pendingMap.get(date) || 0) + (Number(p._count) || 0));
+    }
+
+    const pendingTrend: Array<{ date: string; value: number }> = [];
+    current = new Date(startDate);
+    while (current <= endDate) {
+      const dateStr = current.toISOString().split('T')[0];
+      pendingTrend.push({ date: dateStr, value: pendingMap.get(dateStr) || 0 });
+      current.setDate(current.getDate() + 1);
+    }
+
+    return {
+      users: usersTrend,
+      students: studentsTrend,
+      teachers: teachersTrend,
+      revenue: revenueTrend,
+      attendance: attendanceTrend,
+      pendingInvoices: pendingTrend,
     };
   }
 }

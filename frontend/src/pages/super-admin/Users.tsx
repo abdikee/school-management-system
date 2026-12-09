@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, UserRoundPlus, Users, UserRoundCheck, UserRoundX, ShieldCheck } from "lucide-react";
+import { Search, UserRoundPlus, Users, UserRoundCheck, UserRoundX, ShieldCheck, Download, Filter, X, Upload, Shield, Trash2, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorState, LoadingState } from "@/components/feedback/Feedback";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import { usersApi } from "@/services/api";
+import { BulkUserOperations } from "@/components/admin/BulkUserOperations";
 import type { UserRole, UserStatus } from "@/types/api";
 
 const roleLabels: Record<UserRole, string> = {
@@ -66,17 +68,43 @@ export function SuperAdminUsers() {
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<UserRole | "all">("all");
   const [status, setStatus] = useState<UserStatus | "all">("all");
+  const [createdAtFrom, setCreatedAtFrom] = useState("");
+  const [createdAtTo, setCreatedAtTo] = useState("");
+  const [lastLoginAtFrom, setLastLoginAtFrom] = useState("");
+  const [lastLoginAtTo, setLastLoginAtTo] = useState("");
+  const [hasProfile, setHasProfile] = useState<"student" | "teacher" | "parent" | "none" | "all">("all");
   const [page, setPage] = useState(1);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [showBulkOperations, setShowBulkOperations] = useState(false);
   const pageSize = 10;
 
+  const hasActiveFilters = role !== "all" || status !== "all" || search.trim() || createdAtFrom || createdAtTo || lastLoginAtFrom || lastLoginAtTo || hasProfile !== "all";
+
+  const clearAllFilters = () => {
+    setSearch("");
+    setRole("all");
+    setStatus("all");
+    setCreatedAtFrom("");
+    setCreatedAtTo("");
+    setLastLoginAtFrom("");
+    setLastLoginAtTo("");
+    setHasProfile("all");
+    setPage(1);
+  };
+
   const directory = useQuery({
-    queryKey: ["super-admin-users", search, role, status, page, pageSize],
+    queryKey: ["super-admin-users", search, role, status, createdAtFrom, createdAtTo, lastLoginAtFrom, lastLoginAtTo, hasProfile, page, pageSize],
     queryFn: () => usersApi.getAll({
       skip: (page - 1) * pageSize,
       take: pageSize,
       search: search.trim() || undefined,
       role: role === "all" ? undefined : role,
       status: status === "all" ? undefined : status,
+      createdAtFrom: createdAtFrom || undefined,
+      createdAtTo: createdAtTo || undefined,
+      lastLoginAtFrom: lastLoginAtFrom || undefined,
+      lastLoginAtTo: lastLoginAtTo || undefined,
+      hasProfile: hasProfile === "all" ? undefined : hasProfile,
     }),
     placeholderData: (previous) => previous,
   });
@@ -106,6 +134,22 @@ export function SuperAdminUsers() {
     onError: () => toast.error("Could not update account status"),
   });
 
+  const exportMutation = useMutation({
+    mutationFn: (params: { role?: UserRole; status?: UserStatus; search?: string; createdAtFrom?: string; createdAtTo?: string; lastLoginAtFrom?: string; lastLoginAtTo?: string; hasProfile?: 'student' | 'teacher' | 'parent' | 'none' }) => usersApi.exportUsers(params),
+    onSuccess: (blob) => {
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `users-export-${new Date().toISOString().split("T")[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast.success("Users exported successfully");
+    },
+    onError: () => toast.error("Failed to export users"),
+  });
+
   if (directory.isLoading) return <LoadingState message="Loading user accounts..." />;
   if (directory.error || !directory.data) return <ErrorState message="Could not load user accounts" onRetry={() => void directory.refetch()} />;
 
@@ -118,7 +162,29 @@ export function SuperAdminUsers() {
       <PageHeader
         title="Users & Accounts"
         description="Create accounts, manage access and monitor account status across your school."
-        action={<Button asChild className="bg-emerald-700 hover:bg-emerald-800"><Link to="/super-admin/users/create"><UserRoundPlus className="mr-2 h-4 w-4" />Create user account</Link></Button>}
+        action={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => exportMutation.mutate({ role: role === "all" ? undefined : role, status: status === "all" ? undefined : status, search: search.trim() || undefined, createdAtFrom: createdAtFrom || undefined, createdAtTo: createdAtTo || undefined, lastLoginAtFrom: lastLoginAtFrom || undefined, lastLoginAtTo: lastLoginAtTo || undefined, hasProfile: hasProfile === "all" ? undefined : hasProfile })}
+              disabled={exportMutation.isPending}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setShowBulkOperations(true)}
+              className="gap-2"
+            >
+              <Upload className="h-4 w-4" />
+              Bulk Operations
+            </Button>
+            <Button asChild className="bg-emerald-700 hover:bg-emerald-800">
+              <Link to="/super-admin/users/create"><UserRoundPlus className="mr-2 h-4 w-4" />Create user account</Link>
+            </Button>
+          </div>
+        }
       />
 
       {metrics.error ? (
@@ -158,6 +224,53 @@ export function SuperAdminUsers() {
               </SelectContent>
             </Select>
           </div>
+
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setShowAdvancedFilters(!showAdvancedFilters)} className={showAdvancedFilters ? "bg-emerald-50 text-emerald-700 border-emerald-200" : ""}>
+              <Filter className="mr-2 h-4 w-4" />
+              {showAdvancedFilters ? "Hide" : "Show"} advanced filters
+            </Button>
+            {hasActiveFilters && (
+              <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+                <X className="mr-1 h-3.5 w-3.5" />
+                Clear all
+              </Button>
+            )}
+          </div>
+
+          {showAdvancedFilters && (
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4 border-t border-slate-100 pt-4">
+              <div className="space-y-1">
+                <Label htmlFor="created-from">Created from</Label>
+                <Input id="created-from" type="date" value={createdAtFrom} max={createdAtTo || undefined} onChange={(event) => { setCreatedAtFrom(event.target.value); setPage(1); }} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="created-to">Created to</Label>
+                <Input id="created-to" type="date" value={createdAtTo} min={createdAtFrom || undefined} onChange={(event) => { setCreatedAtTo(event.target.value); setPage(1); }} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="login-from">Last login from</Label>
+                <Input id="login-from" type="date" value={lastLoginAtFrom} max={lastLoginAtTo || undefined} onChange={(event) => { setLastLoginAtFrom(event.target.value); setPage(1); }} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="login-to">Last login to</Label>
+                <Input id="login-to" type="date" value={lastLoginAtTo} min={lastLoginAtFrom || undefined} onChange={(event) => { setLastLoginAtTo(event.target.value); setPage(1); }} />
+              </div>
+              <div className="space-y-1 md:col-span-2">
+                <Label htmlFor="has-profile">Has profile</Label>
+                <Select value={hasProfile} onValueChange={(value) => { setHasProfile(value as typeof hasProfile); setPage(1); }}>
+                  <SelectTrigger id="has-profile" aria-label="Filter by profile type"><SelectValue placeholder="All profile types" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All profile types</SelectItem>
+                    <SelectItem value="student">Has student profile</SelectItem>
+                    <SelectItem value="teacher">Has teacher profile</SelectItem>
+                    <SelectItem value="parent">Has parent profile</SelectItem>
+                    <SelectItem value="none">No profile (staff only)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
         </div>
 
         {directory.isFetching && <div className="h-0.5 animate-pulse bg-emerald-600" aria-label="Updating account results" />}
@@ -229,6 +342,15 @@ export function SuperAdminUsers() {
         </div>
       </section>
       <p className="text-xs text-slate-500">Account status changes are recorded in the system audit history. Accounts are deactivated, not deleted.</p>
+      {showBulkOperations && (
+        <BulkUserOperations
+          onClose={() => setShowBulkOperations(false)}
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ["super-admin-users"] });
+            queryClient.invalidateQueries({ queryKey: ["super-admin-users-metrics"] });
+          }}
+        />
+      )}
     </div>
   );
 }

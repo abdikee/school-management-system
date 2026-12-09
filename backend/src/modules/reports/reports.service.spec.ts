@@ -511,6 +511,13 @@ describe('ReportsService parent dashboard', () => {
     );
   });
 
+  it('rejects users without a parent profile', async () => {
+    prisma.parent.findUnique.mockResolvedValue(null);
+
+    await expect(service.getParentDashboard('non-parent-user')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.announcement.findMany).not.toHaveBeenCalled();
+  });
+
   it('only loads children through verified parent relationships', async () => {
     prisma.parent.findUnique.mockResolvedValue({
       id: 'parent-1',
@@ -573,12 +580,11 @@ describe('ReportsService parent dashboard', () => {
         late: 0,
         excused: 0,
         attendanceRate: 0,
-        rate: 0,
         records: 0,
         studentId: 'student-1',
       },
       grades: { overall: 0, subjects: 0, studentId: 'student-1' },
-      fees: { pendingInvoices: 0, outstandingAmount: 0, currency: 'ETB' },
+      fees: { outstandingAmount: 0, currency: 'ETB' },
       recentPayments: [],
       notifications: 0,
       results: { semesters: [], annual: null },
@@ -599,6 +605,81 @@ describe('ReportsService parent dashboard', () => {
         where: expect.objectContaining({ author: { schoolId: { in: ['school-1'] } } }),
       }),
     );
+  });
+
+  it('projects child academic year, attendance, published results, fees, payments, and notifications', async () => {
+    prisma.parent.findUnique.mockResolvedValue({
+      id: 'parent-1',
+      parentRelations: [{
+        student: {
+          userId: 'student-user-1',
+          user: { schoolId: 'school-1' },
+          class: null,
+          gradeLevel: null,
+        },
+      }],
+    });
+    prisma.notification.count.mockResolvedValue(3);
+    prisma.announcement.findMany.mockResolvedValue([
+      { id: 'ann-1', title: 'Parent Day', body: 'Friday at 9am', publishedAt: new Date('2026-09-01'), expiresAt: null },
+    ]);
+    jest.spyOn(service, 'getStudentDashboard').mockResolvedValue({
+      student: {
+        id: 'student-1',
+        studentId: 'S-1001',
+        status: 'ACTIVE',
+        firstName: 'Hanna',
+        lastName: 'Tadesse',
+        email: 'hanna@example.test',
+      },
+      academicYear: { id: 'ay-1', name: '2025/26', isCurrent: true },
+      gradeLevel: { id: 'gl-9', schoolId: 'school-1', name: 'Grade 9' },
+      class: { id: 'cls-9a', name: '9A' },
+      attendance: {
+        total: 20,
+        present: 18,
+        absent: 1,
+        late: 1,
+        excused: 0,
+        attendanceRate: 95,
+        records: 20,
+        studentId: 'student-1',
+      },
+      grades: { overall: 88, subjects: 2, studentId: 'student-1' },
+      fees: { outstandingAmount: 1500, currency: 'ETB' },
+      recentPayments: [
+        {
+          id: 'pay-1',
+          amount: 2500,
+          method: 'BANK_TRANSFER',
+          paidAt: new Date('2026-09-10'),
+          reference: 'TX-101',
+          receipt: { receiptNumber: 'RCP-001', status: 'ISSUED' },
+          invoice: { feeStructure: { name: 'Tuition Term 1' } },
+        },
+      ] as any,
+      notifications: 0,
+      results: { semesters: [], annual: null },
+      reportCards: [],
+      assignments: [],
+      examSchedules: [],
+      announcements: [],
+      pendingInvoices: 1,
+      unreadNotifications: 0,
+      checkedAt: new Date().toISOString(),
+    });
+
+    const result = await service.getParentDashboard('parent-user-1');
+
+    expect(result.unreadNotifications).toBe(3);
+    expect(result.announcements).toHaveLength(1);
+    expect(result.children).toHaveLength(1);
+    expect(result.children[0]).toMatchObject({
+      academicYear: { id: 'ay-1', name: '2025/26', isCurrent: true },
+      attendance: { present: 18, absent: 1, late: 1, excused: 0, attendanceRate: 95 },
+      fees: { outstandingAmount: 1500, currency: 'ETB' },
+      recentPayments: [expect.objectContaining({ id: 'pay-1', amount: 2500 })],
+    });
   });
 });
 

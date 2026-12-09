@@ -24,6 +24,7 @@ import authConfig from './config/auth.config';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
+import { MaintenanceModeGuard } from './common/guards/maintenance-mode.guard';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { PoliciesModule } from './common/policies/policies.module';
 import { HealthController } from './health.controller';
@@ -73,6 +74,10 @@ import { HealthController } from './health.controller';
     {
       provide: APP_GUARD,
       useClass: PermissionsGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: MaintenanceModeGuard,
     },
     {
       provide: APP_GUARD,

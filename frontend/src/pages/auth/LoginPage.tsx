@@ -38,9 +38,22 @@ export function LoginPage() {
     console.log('LoginPage: Auth state changed', { isAuthenticated, user });
     if (isAuthenticated && user && !isLoading) {
       console.log('LoginPage: Navigating to dashboard for role:', user.role);
-      const roleRoutes = {
-        ADMIN: "/unauthorized",
+      const roleRoutes: Record<string, string> = {
+        SUPER_ADMIN: "/super-admin/dashboard",
+        ADMIN: "/admin/dashboard",
+        PRINCIPAL: "/principal/dashboard",
+        VICE_PRINCIPAL: "/vice-principal/dashboard",
+        ACADEMIC_DIRECTOR: "/academic-director/dashboard",
+        REGISTRAR: "/registrar/dashboard",
+        EXAM_COORDINATOR: "/exam-coordinator/dashboard",
+        DEPARTMENT_HEAD: "/department-head/dashboard",
         TEACHER: "/teacher/dashboard",
+        HOMEROOM_TEACHER: "/homeroom-teacher/dashboard",
+        ACCOUNTANT: "/accountant/dashboard",
+        CASHIER: "/cashier/dashboard",
+        HR_OFFICER: "/hr/dashboard",
+        LIBRARIAN: "/librarian/dashboard",
+        GUIDANCE_COUNSELOR: "/counselor/dashboard",
         STUDENT: "/student/dashboard",
         PARENT: "/parent/dashboard",
       };

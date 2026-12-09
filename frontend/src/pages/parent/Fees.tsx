@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Search, Download, CreditCard, AlertCircle, CheckCircle, Clock, DollarSign, ChevronLeft, ChevronRight, Users } from "lucide-react";
+import { Search, Download, CreditCard, AlertCircle, CheckCircle, Clock, DollarSign, ChevronLeft, ChevronRight, Users, FileText } from "lucide-react";
 import { cn, formatDate, formatCurrency } from "@/lib/utils";
 import { Invoice, Payment, FeeStructure, Student, Parent } from "@/types/api";
 
@@ -326,103 +326,139 @@ export function ParentFees() {
     </div>
   );
 
-  const renderPaymentsTab = () => (
-    <div className="space-y-6">
-      {/* Filters */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search payments..."
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                className="pl-10"
-              />
+  const renderPaymentsTab = () => {
+    const handleReceiptDownload = async (payment: Payment) => {
+      if (!payment.receipt || payment.receipt.status !== "ISSUED") {
+        alert("No issued receipt available for this payment");
+        return;
+      }
+      try {
+        const blob = await financeApi.generateReceipt(payment.id);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `receipt-${payment.receipt.receiptNumber}.html`;
+        link.click();
+        URL.revokeObjectURL(url);
+      } catch (error) {
+        console.error("Failed to download receipt:", error);
+        alert("Failed to download receipt");
+      }
+    };
+
+    return (
+      <div className="space-y-6">
+        {/* Filters */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="relative flex-1 max-w-md">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search payments..."
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                  className="pl-10"
+                />
+              </div>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
 
-      {/* Payments Table */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold">Payment History</h3>
-            <Button variant="outline" size="sm" disabled>
-              <Download className="mr-2 h-4 w-4" />
-              Export CSV
-            </Button>
-          </div>
+        {/* Payments Table */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Payment History</h3>
+              <Button variant="outline" size="sm" disabled>
+                <Download className="mr-2 h-4 w-4" />
+                Export CSV
+              </Button>
+            </div>
 
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Invoice</TableHead>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>Method</TableHead>
-                  <TableHead>Reference</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paymentsLoading ? (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8">
-                      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto" />
-                    </TableCell>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Invoice</TableHead>
+                    <TableHead>Amount</TableHead>
+                    <TableHead>Method</TableHead>
+                    <TableHead>Reference</TableHead>
+                    <TableHead>Receipt</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
-                ) : paymentsData?.data?.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      No payment history found
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  paymentsData?.data?.map((payment: Payment) => (
-                    <TableRow key={payment.id}>
-                      <TableCell>{formatDate(payment.paidAt)}</TableCell>
-                      <TableCell className="font-mono text-sm">{payment.invoice?.invoiceNumber}</TableCell>
-                      <TableCell className="font-medium">{formatCurrency(payment.amount)}</TableCell>
-                      <TableCell>
-                        <Badge variant="secondary">{payment.method}</Badge>
-                      </TableCell>
-                      <TableCell>{payment.reference || "—"}</TableCell>
-                      <TableCell className="text-right">
-                        <Button variant="ghost" size="icon" className="text-primary" disabled>
-                          <Download className="h-4 w-4" />
-                        </Button>
+                </TableHeader>
+                <TableBody>
+                  {paymentsLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-8">
+                        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto" />
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-
-          {/* Pagination */}
-          {paymentsData && paymentsData.meta.totalPages > 1 && (
-            <div className="flex items-center justify-between mt-4">
-              <div className="text-sm text-gray-500">
-                Page {paymentsData.meta.page} of {paymentsData.meta.totalPages} ({paymentsData.meta.total} total)
-              </div>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setPage(p => Math.min(paymentsData.meta.totalPages, p + 1))} disabled={page === paymentsData.meta.totalPages}>
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
+                  ) : paymentsData?.data?.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                        No payment history found
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    paymentsData?.data?.map((payment: Payment) => (
+                      <TableRow key={payment.id}>
+                        <TableCell>{formatDate(payment.paidAt)}</TableCell>
+                        <TableCell className="font-mono text-sm">{payment.invoice?.invoiceNumber}</TableCell>
+                        <TableCell className="font-medium">{formatCurrency(payment.amount)}</TableCell>
+                        <TableCell>
+                          <Badge variant="secondary">{payment.method}</Badge>
+                        </TableCell>
+                        <TableCell>{payment.reference || "—"}</TableCell>
+                        <TableCell>
+                          {payment.receipt?.receiptNumber ? (
+                            <span className="text-green-600 font-medium">{payment.receipt.receiptNumber}</span>
+                          ) : (
+                            <span className="text-gray-400">Not issued</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-primary"
+                            onClick={() => handleReceiptDownload(payment)}
+                            disabled={!payment.receipt || payment.receipt.status !== "ISSUED"}
+                            aria-label="Download receipt"
+                          >
+                            <FileText className="h-4 w-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
             </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
+
+            {/* Pagination */}
+            {paymentsData && paymentsData.meta.totalPages > 1 && (
+              <div className="flex items-center justify-between mt-4">
+                <div className="text-sm text-gray-500">
+                  Page {paymentsData.meta.page} of {paymentsData.meta.totalPages} ({paymentsData.meta.total} total)
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setPage(p => Math.min(paymentsData.meta.totalPages, p + 1))} disabled={page === paymentsData.meta.totalPages}>
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  };
 
   const renderFeeStructuresTab = () => (
     <div className="space-y-6">

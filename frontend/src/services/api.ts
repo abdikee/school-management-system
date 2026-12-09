@@ -1,13 +1,14 @@
 import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 import type { AuthTokens, LoginDto, RegisterDto, StudentRegistrationDto, StudentRegistrationResponse, ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, AcceptInvitationDto } from "@/types/api";
 import type { User, UserRole, UserStatus, Student, Teacher, Parent, School, AcademicYear, Semester, GradeLevel, Subject, Class, TimetableEntry, Message, Announcement, Notification, FeeStructure, Invoice, Payment, AssessmentType, Assessment, Grade, SearchResponse, Department, Stream, SubjectCombination, GradingPolicyVersion, PromotionPolicyVersion, TeacherAssignment, TeacherAssignmentHistory, SchoolDayConfig, Period, Classroom, Timetable, StudentStream, AdmissionApplication, EnrollmentHistory, TransferRequest, WithdrawalRequest, GuardianLink, Examination, ExaminationStatus, ExaminationType, ExamSchedule, ExamAttendance, MarkHistory, ClassSubject, ExamAttendanceStatus, PaginatedResponse, MarkStatus, ExamMark, MarkEntryRequest, BulkMarkEntryRequest, ReviewQueueItem, MarkCorrectionRequest, MarkCorrectionProcess, MarkEntryProgress, ExamScheduleStatistics } from "@/types/api";
-import type { DashboardOverview, AcademicDirectorDashboard, RegistrarDashboard, PrincipalDashboard, TeacherDashboard, StudentDashboard, ParentDashboard, NotificationPreferences } from "@/types/api";
+import type { DashboardOverview, DashboardTrends, AcademicDirectorDashboard, RegistrarDashboard, PrincipalDashboard, TeacherDashboard, StudentDashboard, ParentDashboard, NotificationPreferences } from "@/types/api";
 import type { CreateStudentAssignmentInput, StudentAssignmentRecord, StudentAssignmentSubmission, TeachingSubjectRecord } from "@/types/api";
 import type { AttendanceSummary, StudentAttendanceReport, ClassAttendanceReport, AttendanceTrends } from "@/types/api";
 import type { GradeSummary, StudentGradeReport, ClassGradeReport } from "@/types/api";
 import { clearStoredAuth, readStoredAuth, storeRefreshedAccessToken } from "@/lib/auth-storage";
 import type { SemesterResultRecord, AnnualResultRecord } from "@/types/api";
 import type { ReportCardRecord } from "@/types/api";
+import type { PromotionRecord, Grade12Eligibility } from "@/types/api";
 import type { FinanceDashboard, FeeCollectionReport, EnrollmentReport, TeacherWorkloadReport } from "@/types/api";
 
 // API Base URL - in production this should come from environment variables
@@ -194,9 +195,33 @@ export const healthApi = {
 // Users API
 export const usersApi = {
   // General
-  getAll: (params?: { skip?: number; take?: number; role?: UserRole; status?: UserStatus; classId?: string; search?: string }): Promise<PaginatedResponse<User>> =>
+  getAll: (params?: {
+    skip?: number;
+    take?: number;
+    role?: UserRole;
+    status?: UserStatus;
+    classId?: string;
+    search?: string;
+    createdAtFrom?: string;
+    createdAtTo?: string;
+    lastLoginAtFrom?: string;
+    lastLoginAtTo?: string;
+    hasProfile?: 'student' | 'teacher' | 'parent' | 'none';
+  }): Promise<PaginatedResponse<User>> =>
     getPaginatedResponse<User, typeof params>("/users", params),
-  getUsers: (params?: { skip?: number; take?: number; role?: UserRole; status?: UserStatus; classId?: string; search?: string }): Promise<PaginatedResponse<User>> =>
+  getUsers: (params?: {
+    skip?: number;
+    take?: number;
+    role?: UserRole;
+    status?: UserStatus;
+    classId?: string;
+    search?: string;
+    createdAtFrom?: string;
+    createdAtTo?: string;
+    lastLoginAtFrom?: string;
+    lastLoginAtTo?: string;
+    hasProfile?: 'student' | 'teacher' | 'parent' | 'none';
+  }): Promise<PaginatedResponse<User>> =>
     getPaginatedResponse<User, typeof params>("/users", params),
   getProfile: (): Promise<User> => api.get("/users/profile") as unknown as Promise<User>,
   updateProfile: (data: Partial<User>): Promise<User> => api.put("/users/profile", data) as unknown as Promise<User>,
@@ -232,6 +257,12 @@ export const usersApi = {
     api.put(`/users/permissions/${role}`, { permissionKeys }) as unknown as Promise<unknown>,
   delete: (id: string): Promise<void> => api.delete(`/users/${id}`) as unknown as Promise<void>,
 
+  // Export
+  exportUsers: (params?: { role?: UserRole; status?: UserStatus; search?: string }): Promise<Blob> =>
+    api.get("/users/export", { params, responseType: "blob" }) as unknown as Promise<Blob>,
+  exportActivity: (params?: { dateFrom?: string; dateTo?: string; actor?: string }): Promise<Blob> =>
+    api.get("/users/activity/export", { params, responseType: "blob" }) as unknown as Promise<Blob>,
+
   // Students
   createStudent: (data: any): Promise<Student> => api.post("/users/students", data) as unknown as Promise<Student>,
   getStudents: (params?: { skip?: number; take?: number; classId?: string; gradeLevelId?: string; search?: string; role?: string; status?: string }): Promise<PaginatedResponse<Student>> =>
@@ -263,6 +294,12 @@ export const usersApi = {
 
   // Bulk
   bulkCreateUsers: (users: any[]): Promise<void> => api.post("/users/bulk", users) as unknown as Promise<void>,
+  bulkUpdateStatus: (data: { userIds: string[]; status: UserStatus }): Promise<{ updatedCount: number }> =>
+    api.post("/users/bulk/status", data) as unknown as Promise<{ updatedCount: number }>,
+  bulkAssignRole: (data: { userIds: string[]; role: UserRole }): Promise<{ updatedCount: number }> =>
+    api.post("/users/bulk/role", data) as unknown as Promise<{ updatedCount: number }>,
+  bulkDelete: (userIds: string[]): Promise<{ deletedCount: number }> =>
+    api.delete("/users/bulk", { data: { userIds } }) as unknown as Promise<{ deletedCount: number }>,
 
   // Guardian links
   verifyGuardianLink: (id: string, notes?: string): Promise<GuardianLink> =>
@@ -480,6 +517,28 @@ export const academicApi = {
   bulkCreateClasses: (classes: any[]): Promise<void> => api.post("/academic/classes/bulk", classes) as unknown as Promise<void>,
   promoteStudents: (data: { currentAcademicYearId: string; nextAcademicYearId: string }): Promise<void> =>
     api.post("/academic/promote-students", data) as unknown as Promise<void>,
+
+  // Maintenance Mode
+  getMaintenanceMode: (): Promise<{ enabled: boolean; message?: string }> =>
+    api.get("/academic/maintenance") as unknown as Promise<{ enabled: boolean; message?: string }>,
+  setMaintenanceMode: (data: { enabled: boolean; message?: string }): Promise<unknown> =>
+    api.put("/academic/maintenance", data) as unknown as Promise<unknown>,
+
+  // Grading Policies
+  getGradingPolicies: (academicYearId?: string): Promise<GradingPolicyVersion[]> =>
+    api.get("/academic/grading-policies", { params: { academicYearId } }) as unknown as Promise<GradingPolicyVersion[]>,
+  getGradingPolicyById: (id: string): Promise<GradingPolicyVersion> =>
+    api.get(`/academic/grading-policies/${id}`) as unknown as Promise<GradingPolicyVersion>,
+
+  // Promotion Policies
+  getPromotionPolicies: (academicYearId?: string): Promise<PromotionPolicyVersion[]> =>
+    api.get("/academic/promotion-policies", { params: { academicYearId } }) as unknown as Promise<PromotionPolicyVersion[]>,
+  getPromotionPolicyById: (id: string): Promise<PromotionPolicyVersion> =>
+    api.get(`/academic/promotion-policies/${id}`) as unknown as Promise<PromotionPolicyVersion>,
+
+  // Assessment Types
+  getAssessmentTypes: (): Promise<AssessmentType[]> =>
+    api.get("/grades/assessment-types") as unknown as Promise<AssessmentType[]>,
 };
 
 // Communication API
@@ -537,6 +596,8 @@ export const reportsApi = {
   // Dashboard
   getDashboardOverview: (params?: { schoolId?: string; academicYearId?: string }): Promise<DashboardOverview> =>
     api.get("/reports/dashboard", { params }) as unknown as Promise<DashboardOverview>,
+  getDashboardTrends: (params?: { schoolId?: string; academicYearId?: string; days?: number }): Promise<DashboardTrends> =>
+    api.get("/reports/dashboard/trends", { params }) as unknown as Promise<DashboardTrends>,
   getAcademicDirectorDashboard: (): Promise<AcademicDirectorDashboard> =>
     api.get("/reports/dashboard/academic-director") as unknown as Promise<AcademicDirectorDashboard>,
   getRegistrarDashboard: (): Promise<RegistrarDashboard> =>
@@ -738,6 +799,14 @@ export const assignmentsApi = {
 export const gradesApi = {
   getReportCards: (params?: { studentId?: string; academicYearId?: string; term?: string; status?: string; skip?: number; take?: number }): Promise<{ data: ReportCardRecord[]; total: number }> =>
     api.get("/grades/report-cards", { params }) as unknown as Promise<{ data: ReportCardRecord[]; total: number }>,
+  getReportCardById: (id: string): Promise<ReportCardRecord> =>
+    api.get(`/grades/report-cards/${id}`) as unknown as Promise<ReportCardRecord>,
+  generateReportCard: (data: { studentId: string; academicYearId: string; term: string }): Promise<ReportCardRecord> =>
+    api.post("/grades/report-cards/generate", data) as unknown as Promise<ReportCardRecord>,
+  publishReportCard: (id: string): Promise<ReportCardRecord> =>
+    api.put(`/grades/report-cards/${id}/publish`) as unknown as Promise<ReportCardRecord>,
+  updateReportCardComment: (id: string, comment: string, role: 'teacher' | 'principal'): Promise<ReportCardRecord> =>
+    api.patch(`/grades/report-cards/${id}/comments`, { comment }) as unknown as Promise<ReportCardRecord>,
   // Assessment Types
   getAssessmentTypes: (params?: { skip?: number; take?: number }): Promise<PaginatedResponse<AssessmentType>> =>
     api.get("/grades/assessment-types", { params }) as unknown as Promise<PaginatedResponse<AssessmentType>>,
@@ -774,13 +843,58 @@ export const gradesApi = {
 export const resultsApi = {
   getSemesterResults: (params?: { studentId?: string; academicYearId?: string; semesterId?: string; classId?: string; status?: string; page?: number; limit?: number }): Promise<{ data: SemesterResultRecord[]; total: number; page: number; limit: number }> =>
     api.get('/results/semester', { params }) as unknown as Promise<{ data: SemesterResultRecord[]; total: number; page: number; limit: number }>,
+  getSemesterResultById: (id: string): Promise<SemesterResultRecord> =>
+    api.get(`/results/semester/${id}`) as unknown as Promise<SemesterResultRecord>,
+  calculateSemesterResult: (dto: { studentId: string; academicYearId: string; semesterId: string; gradeLevelId: string; classId?: string; gradingPolicyVersionId: string }): Promise<SemesterResultRecord> =>
+    api.post('/results/semester/calculate', dto) as unknown as Promise<SemesterResultRecord>,
   approveSemesterResult: (id: string): Promise<unknown> => api.patch(`/results/semester/${id}/approve`) as unknown as Promise<unknown>,
   reviewSemesterResult: (id: string, action: 'APPROVE' | 'REJECT'): Promise<unknown> =>
     api.patch(`/results/semester/${id}/review`, { action }) as unknown as Promise<unknown>,
   publishSemesterResult: (id: string): Promise<unknown> => api.patch(`/results/semester/${id}/publish`) as unknown as Promise<unknown>,
+  getSemesterResultStatistics: (params?: { academicYearId?: string; semesterId?: string; classId?: string; gradeLevelId?: string }): Promise<any> =>
+    api.get('/results/semester/statistics', { params }) as unknown as Promise<any>,
+
   getAnnualResults: (params?: { studentId?: string; academicYearId?: string; classId?: string; status?: string; page?: number; limit?: number }): Promise<{ data: AnnualResultRecord[]; total: number; page: number; limit: number }> =>
     api.get('/results/annual', { params }) as unknown as Promise<{ data: AnnualResultRecord[]; total: number; page: number; limit: number }>,
+  getAnnualResultById: (id: string): Promise<AnnualResultRecord> =>
+    api.get(`/results/annual/${id}`) as unknown as Promise<AnnualResultRecord>,
+  calculateAnnualResult: (dto: { studentId: string; academicYearId: string; gradeLevelId: string; classId?: string; streamId?: string; gradingPolicyVersionId: string; promotionPolicyVersionId?: string }): Promise<AnnualResultRecord> =>
+    api.post('/results/annual/calculate', dto) as unknown as Promise<AnnualResultRecord>,
+  approveAnnualResult: (id: string): Promise<unknown> => api.patch(`/results/annual/${id}/approve`) as unknown as Promise<unknown>,
+  reviewAnnualResult: (id: string, action: 'APPROVE' | 'REJECT'): Promise<unknown> =>
+    api.patch(`/results/annual/${id}/review`, { action }) as unknown as Promise<unknown>,
+  publishAnnualResult: (id: string): Promise<unknown> => api.patch(`/results/annual/${id}/publish`) as unknown as Promise<unknown>,
+  getAnnualResultStatistics: (academicYearId?: string): Promise<any> =>
+    api.get('/results/annual/statistics', { params: { academicYearId } }) as unknown as Promise<any>,
   getTranscript: (studentId: string): Promise<any> => api.get(`/results/transcript/${studentId}`) as unknown as Promise<any>,
+};
+
+// Promotion Records API
+export const promotionRecordsApi = {
+  getPromotionRecords: (params?: { studentId?: string; academicYearId?: string; fromGradeLevelId?: string; status?: string; decision?: string; page?: number; limit?: number }): Promise<{ data: PromotionRecord[]; total: number; page: number; limit: number }> =>
+    api.get('/promotion-records', { params }) as unknown as Promise<{ data: PromotionRecord[]; total: number; page: number; limit: number }>,
+  getPromotionRecordById: (id: string): Promise<PromotionRecord> =>
+    api.get(`/promotion-records/${id}`) as unknown as Promise<PromotionRecord>,
+  createPromotionRecord: (dto: { studentId: string; academicYearId: string; fromGradeLevelId: string; toGradeLevelId?: string; annualResultId: string; promotionPolicyVersionId: string }): Promise<PromotionRecord> =>
+    api.post('/promotion-records', dto) as unknown as Promise<PromotionRecord>,
+  reviewPromotionRecord: (id: string, action: 'APPROVE' | 'REJECT' | 'REVIEW_REQUIRED', reviewNotes?: string): Promise<PromotionRecord> =>
+    api.patch(`/promotion-records/${id}/review`, { action, reviewNotes }) as unknown as Promise<PromotionRecord>,
+  approvePromotionRecord: (id: string, decision: 'PROMOTED' | 'REPEATING' | 'GRADUATED', approvalNotes?: string): Promise<PromotionRecord> =>
+    api.patch(`/promotion-records/${id}/approve`, { decision, approvalNotes }) as unknown as Promise<PromotionRecord>,
+  executePromotion: (id: string): Promise<{ promotionRecord: PromotionRecord; enrollmentHistory?: any }> =>
+    api.post(`/promotion-records/${id}/execute`) as unknown as Promise<{ promotionRecord: PromotionRecord; enrollmentHistory?: any }>,
+  getPromotionStatistics: (academicYearId?: string): Promise<any> =>
+    api.get('/promotion-records/statistics', { params: { academicYearId } }) as unknown as Promise<any>,
+  bulkProposePromotions: (dto: { academicYearId: string; gradeLevelId: string; promotionPolicyVersionId: string }): Promise<{ created: number; skipped: number; errors: string[] }> =>
+    api.post('/promotion-records/bulk-propose', dto) as unknown as Promise<{ created: number; skipped: number; errors: string[] }>,
+};
+
+// Grade 12 Eligibility API
+export const grade12EligibilityApi = {
+  getEligibility: (studentId: string, academicYearId: string): Promise<any> =>
+    api.get(`/promotion-records/grade12-eligibility/${studentId}/${academicYearId}`) as unknown as Promise<any>,
+  updateEligibility: (input: { studentId: string; academicYearId: string; requiredSubjectsMet: boolean; attendanceMet: boolean; feesCleared: boolean; externalExamRegistered: boolean; externalExamDetails?: object; notes?: string }): Promise<any> =>
+    api.put('/promotion-records/grade12-eligibility', input) as unknown as Promise<any>,
 };
 
 // Examination API

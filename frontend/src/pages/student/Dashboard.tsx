@@ -50,8 +50,8 @@ export function StudentDashboard() {
   if (isLoading) return <LoadingState message="Loading your dashboard…" />;
   if (error || !data) return <ErrorState message="Could not load your student data." onRetry={() => void refetch()} />;
 
-  const latestSemester = data.results.semesters[0];
-  const subjects = readSubjectResults(latestSemester?.subjectResults ?? data.results.annual?.subjectResults);
+  const latestSemester = data.results.semesters.length > 0 ? data.results.semesters[0] : null;
+  const subjects = readSubjectResults(latestSemester?.subjectResults ?? data.results.annual?.subjectResults ?? []);
   const attendanceRate = data.attendance.attendanceRate;
   const openAssignments = data.assignments.filter((a) => { const s = a.submissions?.[0]; return !s || s.status === "RETURNED"; }).length;
 
